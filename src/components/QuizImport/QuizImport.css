@@ -66,6 +66,7 @@
 .qi-trigger-btn:hover {
   background: var(--apple-accent-solid-hover);
   border-color: var(--apple-accent-solid-hover);
+  color: var(--on-solid);
 }
 
 .qi-modal-backdrop {
@@ -392,7 +393,7 @@
   font-weight: 600;
   border: 1px solid var(--apple-border-subtle);
   background: var(--apple-bg-muted);
-  color: var(--apple-text-tertiary);
+  color: var(--apple-text-secondary);
   white-space: nowrap;
 }
 

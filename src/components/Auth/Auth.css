@@ -213,7 +213,7 @@
   width: 26px;
   height: 26px;
   border-radius: 999px;
-  background: linear-gradient(135deg, var(--brand-solid), var(--brand-accent));
+  background: var(--apple-accent-solid);
   color: var(--on-solid);
   font-size: 12px;
   font-weight: 750;
@@ -222,6 +222,12 @@
   justify-content: center;
   flex-shrink: 0;
   letter-spacing: 0.02em;
+}
+
+html[data-theme='dark'] .auth-avatar {
+  background: var(--apple-bg-muted);
+  color: var(--apple-text-primary);
+  border: 1px solid var(--apple-border-default);
 }
 
 .auth-user-trigger__name {
@@ -500,7 +506,7 @@ html[data-theme='dark'] .auth-tab.is-active {
   font-size: 11.5px;
   font-weight: 650;
   background: var(--surface-muted);
-  color: var(--sub);
+  color: var(--ink-2);
   border: 1px solid var(--line);
   white-space: nowrap;
 }
@@ -620,6 +626,7 @@ html[data-theme='dark'] .auth-tab.is-active {
 
 .auth-submit:hover:not(:disabled) {
   background: var(--apple-accent-solid-hover);
+  color: var(--on-solid);
   transform: translateY(-0.5px);
 }
 

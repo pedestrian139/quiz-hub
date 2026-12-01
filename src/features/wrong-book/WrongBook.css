@@ -34,7 +34,7 @@
   padding: 3px 10px;
   border-radius: var(--apple-radius-pill);
   background: var(--apple-bg-muted);
-  color: var(--apple-text-tertiary);
+  color: var(--apple-text-secondary);
   border: 1px solid var(--apple-border-subtle);
   font-size: 12px;
   font-weight: 650;
@@ -79,6 +79,7 @@
 .wb-launcher-btn:hover {
   background: var(--apple-accent-solid-hover);
   border-color: var(--apple-accent-solid-hover);
+  color: var(--on-solid);
 }
 
 .wb-launcher-btn:focus-visible {
@@ -379,6 +380,7 @@
 .wb-btn--primary:hover:not(:disabled) {
   background: var(--apple-accent-solid-hover);
   border-color: var(--apple-accent-solid-hover);
+  color: var(--on-solid);
 }
 
 .wb-btn--ok {
@@ -539,7 +541,7 @@
 .wb-status-pill--neutral {
   background: var(--apple-bg-subtle);
   border: 1px solid var(--apple-border-subtle);
-  color: var(--apple-text-tertiary);
+  color: var(--apple-text-secondary);
 }
 
 .wb-status-pill--warn {
