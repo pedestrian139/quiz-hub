@@ -162,10 +162,7 @@ export function inputImportFile(page: Page): Locator {
 
 // Quiz Session
 export function quizExit(page: Page): Locator {
-  return page
-    .getByTestId('quiz-exit')
-    .or(page.getByRole('button', { name: /退出刷题|返回/ }))
-    .first();
+  return page.getByTestId('quiz-exit');
 }
 
 export function quizModeTitle(page: Page): Locator {

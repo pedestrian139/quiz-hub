@@ -35,7 +35,8 @@ import { QuizImportPortal } from './components/QuizImport';
 import { UserMenu } from './components/Auth';
 import { Icon } from './components/Icons';
 import { RichContent } from './components/RichContent';
-import { useHashRoute, type Route } from './router/useHashRoute';
+import { pageForRoute, useViewHistory } from './hooks/useViewHistory';
+import type { Route } from './router/useHashRoute';
 import { HubPage } from './pages/HubPage';
 import { QuizHome, type QuizHomeFilters } from './pages/QuizHome';
 import { QuizSession } from './pages/QuizSession';
@@ -43,7 +44,6 @@ import {
   safeAlert,
   safeConfirm,
   type QuizActions,
-  type QuizView,
   type ResultSpec,
   type SessionConfig,
   type ToastTone,
@@ -860,7 +860,9 @@ export default function App() {
     count: 20,
     order: 'random',
   }));
-  const [quizView, setQuizView] = useState<QuizView>({ type: 'home' });
+  const { view, openView, goBack } = useViewHistory();
+  const route = view.route;
+  const quizView = view.route === 'quiz' ? view.quiz : undefined;
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
   const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -869,7 +871,6 @@ export default function App() {
 
   const sessionSeqRef = useRef(1);
   const toastTimerRef = useRef<number | null>(null);
-  const preserveQuizViewRef = useRef(false);
   const prevBankIdRef = useRef<string>(library.activeBankId);
   const migrationToastShownRef = useRef(false);
 
@@ -887,7 +888,7 @@ export default function App() {
         chapters: [...allChapterIds],
         origin: 'all',
       }));
-      setQuizView({ type: 'home' });
+      if (quizView && quizView.type !== 'home') openView(pageForRoute('quiz'), { replace: true });
       return;
     }
 
@@ -903,24 +904,7 @@ export default function App() {
         chapters: nextChapters,
       };
     });
-  }, [allChapterIds, library.activeBankId]);
-
-  const handleRouteChanged = useCallback((next: Route) => {
-    if (preserveQuizViewRef.current && next === 'quiz') {
-      preserveQuizViewRef.current = false;
-      return;
-    }
-    preserveQuizViewRef.current = false;
-    if (
-      next !== 'quiz' ||
-      (typeof window !== 'undefined' &&
-        (window.location.hash === '#/quiz' || window.location.hash === '#/quiz/'))
-    ) {
-      setQuizView({ type: 'home' });
-    }
-  }, []);
-
-  const { route, navigate } = useHashRoute(handleRouteChanged);
+  }, [allChapterIds, library.activeBankId, openView, quizView]);
 
   useEffect(() => {
     return () => {
@@ -994,25 +978,24 @@ export default function App() {
         return;
       }
       const nextId = sessionSeqRef.current++;
-      setQuizView({
-        type: 'session',
-        spec: {
-          id: nextId,
-          config: {
-            ...config,
-            bankId: library.activeBankId,
-            bankName: library.activeBank.name,
+      openView({
+        route: 'quiz',
+        quiz: {
+          type: 'session',
+          spec: {
+            id: nextId,
+            config: {
+              ...config,
+              bankId: library.activeBankId,
+              bankName: library.activeBank.name,
+            },
+            queue,
           },
-          queue,
         },
       });
-      if (route !== 'quiz') {
-        preserveQuizViewRef.current = true;
-        navigate('quiz');
-      }
       window.scrollTo(0, 0);
     },
-    [library.activeBank.name, library.activeBankId, navigate, notify, questions, route],
+    [library.activeBank.name, library.activeBankId, notify, openView, questions],
   );
 
   const handleStartMode = useCallback(
@@ -1042,19 +1025,24 @@ export default function App() {
     });
   }, [allChapterIds, closeSearch, startSessionWithConfig]);
 
-  const handleNavClick = useCallback(
-    (target: Route) => {
-      preserveQuizViewRef.current = false;
-      if (target === 'quiz') {
-        setQuizView({ type: 'home' });
-      }
-    },
-    [],
-  );
+  const navigate = useCallback((target: Route) => openView(pageForRoute(target)), [openView]);
+
+  const handleBack = useCallback(() => {
+    const previous = goBack();
+    if (previous.route === 'quiz' && previous.quiz.type !== 'home' &&
+      previous.quiz.spec.config.bankId !== library.activeBankId) {
+      openView(pageForRoute('quiz'), { replace: true });
+    }
+    window.scrollTo(0, 0);
+  }, [goBack, library.activeBankId, openView]);
+
+  function exitPractice() {
+    openView(pageForRoute('quiz'), { replace: true });
+    window.scrollTo(0, 0);
+  }
 
   const handlePracticeChapter = useCallback(
     (chapterId: number) => {
-      preserveQuizViewRef.current = false;
       const validChapter = allChapterIds.includes(chapterId)
         ? [chapterId]
         : [...allChapterIds];
@@ -1063,7 +1051,6 @@ export default function App() {
         chapters: validChapter,
         origin: 'all',
       }));
-      setQuizView({ type: 'home' });
       navigate('quiz');
       window.scrollTo(0, 0);
     },
@@ -1084,7 +1071,8 @@ export default function App() {
           route={route}
           wrongCount={homeStats.wrongCount}
           favCount={homeStats.favCount}
-          onNavClick={handleNavClick}
+          onNavClick={navigate}
+          onBack={handleBack}
           searchOpen={searchOpen}
           onOpenSearch={openSearch}
         />
@@ -1127,7 +1115,7 @@ export default function App() {
           />
         )}
 
-        {library.ready && route === 'quiz' && quizView.type === 'home' && (
+        {library.ready && quizView?.type === 'home' && (
           <QuizHome
             viewModel={viewModel}
             banks={library.switchableBanks}
@@ -1146,7 +1134,7 @@ export default function App() {
           />
         )}
 
-        {library.ready && route === 'quiz' && quizView.type === 'session' && (
+        {library.ready && quizView?.type === 'session' && (
           <QuizSession
             key={quizView.spec.id}
             spec={quizView.spec}
@@ -1159,34 +1147,15 @@ export default function App() {
             onSaveAiAnalysis={(qId, content, model) =>
               library.saveQuestionAiAnalysis(library.activeBankId, qId, content, model)
             }
-            onExit={() => {
-              setQuizView({ type: 'home' });
-              try {
-                const { pathname, search } = window.location;
-                window.history.replaceState(window.history.state, '', `${pathname}${search}#/quiz`);
-              } catch {
-                // ignore
-              }
-              window.scrollTo(0, 0);
-            }}
+            onExit={exitPractice}
             onFinish={(resultSpec) => {
-              setQuizView({ type: 'result', spec: resultSpec });
-              try {
-                const { pathname, search } = window.location;
-                window.history.replaceState(
-                  window.history.state,
-                  '',
-                  `${pathname}${search}#/quiz/result`,
-                );
-              } catch {
-                // ignore
-              }
+              openView({ route: 'quiz', quiz: { type: 'result', spec: resultSpec } }, { replace: true });
               window.scrollTo(0, 0);
             }}
           />
         )}
 
-        {library.ready && route === 'quiz' && quizView.type === 'result' && (
+        {library.ready && quizView?.type === 'result' && (
           <ResultView
             spec={quizView.spec}
             chapterById={chapterById}
@@ -1218,16 +1187,7 @@ export default function App() {
               });
             }}
             onRetryMore={() => startSessionWithConfig(quizView.spec.config)}
-            onBackHome={() => {
-              setQuizView({ type: 'home' });
-              try {
-                const { pathname, search } = window.location;
-                window.history.replaceState(window.history.state, '', `${pathname}${search}#/quiz`);
-              } catch {
-                // ignore
-              }
-              window.scrollTo(0, 0);
-            }}
+            onBackHome={exitPractice}
           />
         )}
 
@@ -1256,10 +1216,7 @@ export default function App() {
               notify('已清空当前题库错题记录，收藏夹保持不变', 'info');
             }}
             onToggleFav={(id) => quizActions.toggleFav(id)}
-            onGoQuizHome={() => {
-              setQuizView({ type: 'home' });
-              navigate('quiz');
-            }}
+            onGoQuizHome={() => navigate('quiz')}
           />
         )}
 
