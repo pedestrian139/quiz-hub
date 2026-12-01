@@ -218,8 +218,9 @@ test.describe('Tier 1: Quiz Session, Modes, Answer Sheet & Result (UF07-UF15)', 
     );
     if (!question) throw new Error('Expected a choice question with four options');
     await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/quiz' });
-    await page.getByTestId('filter-search').fill(question.stem);
-    await modeCard(page, 'choice').click();
+    await page.getByTestId('global-search-trigger').click();
+    await page.getByRole('searchbox', { name: '搜索当前题库' }).fill(question.stem);
+    await page.getByTestId(`spotlight-result-${question.id}`).getByRole('button', { name: '刷这题' }).click();
     await expect(qStem(page)).toContainText(question.stem);
     for (let i = 0; i < 4; i++) {
       await expect(quizOption(page, i)).toBeVisible();
@@ -421,26 +422,26 @@ test.describe('Tier 1: Quiz Session, Modes, Answer Sheet & Result (UF07-UF15)', 
     await expect(quizFeedback(page)).toContainText('正确答案');
   });
 
-  test('T1-055 [UF11] Keyboard T selects 正确 on tf question', async ({
+  test('T1-055 [UF11] Keyboard 1 selects 正确 on tf question', async ({
     page,
   }, testInfo) => {
     onlyDesktop(testInfo);
     await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/quiz' });
     await selectQuizFilters(page, { count: 10 });
     await modeCard(page, 'tf').click();
-    await page.keyboard.press('T');
+    await page.keyboard.press('1');
     await expect(quizFeedback(page)).toContainText(/回答正确|回答错误/);
     await expect(tfBtn(page, true)).toBeDisabled();
   });
 
-  test('T1-056 [UF11] Keyboard F selects 错误 on tf question', async ({
+  test('T1-056 [UF11] Keyboard 0 selects 错误 on tf question', async ({
     page,
   }, testInfo) => {
     onlyDesktop(testInfo);
     await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/quiz' });
     await selectQuizFilters(page, { count: 10 });
     await modeCard(page, 'tf').click();
-    await page.keyboard.press('F');
+    await page.keyboard.press('0');
     await expect(quizFeedback(page)).toContainText(/回答正确|回答错误/);
     await expect(tfBtn(page, false)).toBeDisabled();
   });
