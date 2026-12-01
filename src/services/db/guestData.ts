@@ -4,6 +4,12 @@ import type { AccountPracticeScope, GuestPracticeScope, PracticeScope } from '..
 import { API_CONFIG_STORAGE_KEY, getCloudMemoryApiConfig, sanitizeApiConfig, setCloudMemoryApiConfig } from '../apiConfig';
 import type { ApiConfig } from '../apiConfig';
 import type { UserStore } from '../../types/quiz';
+import {
+  computeBankContentSignature,
+  EMPTY_BANK_SIGNATURE,
+  mergeClonedBankAnalysis,
+  mergeClonedBankProgress,
+} from '../../core/bankDedup';
 import { getBankDb, isStoreNonEmpty, mergeUserStores, sanitizeUserStore } from '../../utils/bankDb';
 import { BUILTIN_AI_BANK_ID, BUILTIN_GUIDE_BANK_ID, isBuiltinBankId } from '../../utils/quizImportTypes';
 import type { BankRecord } from '../../utils/quizImportTypes';
@@ -135,22 +141,64 @@ export async function adoptGuestData(snapshot: GuestData, source: GuestPracticeS
       if (--remaining !== 0 || adopted.result) return;
       try {
         const localBanks = new Map<string, BankRecord>((existingBanks.result as BankRecord[]).map((bank) => [bank.id, bank]));
+        const localBanksBySig = new Map<string, BankRecord>();
+        for (const bank of localBanks.values()) {
+          const sig = computeBankContentSignature(bank.data.questions);
+          if (sig !== EMPTY_BANK_SIGNATURE && !localBanksBySig.has(sig)) {
+            localBanksBySig.set(sig, bank);
+          }
+        }
         const localProgress = new Map<string, StoredProgress>((existingProgress.result as StoredProgress[]).map((entry) => [entry.bankId, entry]));
         const importedIds = new Set([BUILTIN_AI_BANK_ID, BUILTIN_GUIDE_BANK_ID]);
+        const progressTargetIdMap = new Map<string, string>();
         for (const bank of snapshot.banks) {
-          const existing = localBanks.get(bank.id);
-          if (!existing) banks.put(bank);
-          if (!existing || JSON.stringify(existing.data) === JSON.stringify(bank.data)) importedIds.add(bank.id);
+          const existingById = localBanks.get(bank.id);
+          if (existingById) {
+            if (JSON.stringify(existingById.data) === JSON.stringify(bank.data)) {
+              importedIds.add(bank.id);
+              const mergedAnalysis = mergeClonedBankAnalysis(existingById, bank);
+              if (mergedAnalysis.changed) {
+                banks.put(mergedAnalysis.bank);
+                localBanks.set(existingById.id, mergedAnalysis.bank);
+              }
+            }
+            continue;
+          }
+          const sig = computeBankContentSignature(bank.data.questions);
+          const existingBySig = sig !== EMPTY_BANK_SIGNATURE ? localBanksBySig.get(sig) : undefined;
+          if (existingBySig) {
+            progressTargetIdMap.set(bank.id, existingBySig.id);
+            importedIds.add(bank.id);
+            const mergedAnalysis = mergeClonedBankAnalysis(existingBySig, bank);
+            if (mergedAnalysis.changed) {
+              banks.put(mergedAnalysis.bank);
+              localBanks.set(existingBySig.id, mergedAnalysis.bank);
+              localBanksBySig.set(sig, mergedAnalysis.bank);
+            }
+            continue;
+          }
+          banks.put(bank);
+          localBanks.set(bank.id, bank);
+          if (sig !== EMPTY_BANK_SIGNATURE) {
+            localBanksBySig.set(sig, bank);
+          }
+          importedIds.add(bank.id);
         }
         for (const { bankId, store } of snapshot.progress) {
           if (!importedIds.has(bankId)) continue;
-          const previous = localProgress.get(bankId);
-          if (previous && !isStoreNonEmpty(sanitizeUserStore(previous.store))) continue;
-          const merged = mergeUserStores(store, previous ? sanitizeUserStore(previous.store) : createEmptyStore());
-          if (bankId === BUILTIN_AI_BANK_ID && !saveStore(mergeUserStores(merged, loadStore(target)), target)) {
+          const targetBankId = progressTargetIdMap.get(bankId) ?? bankId;
+          const previous = localProgress.get(targetBankId);
+          if (targetBankId === bankId && previous && !isStoreNonEmpty(sanitizeUserStore(previous.store))) continue;
+          const merged = mergeClonedBankProgress(
+            previous ? sanitizeUserStore(previous.store) : createEmptyStore(),
+            store,
+          );
+          if (targetBankId === BUILTIN_AI_BANK_ID && !saveStore(mergeUserStores(merged, loadStore(target)), target)) {
             throw new Error('无法保存账号的本机进度。');
           }
-          progress.put({ bankId, store: merged, updatedAt: Date.now() });
+          const updatedEntry: StoredProgress = { bankId: targetBankId, store: merged, updatedAt: Date.now() };
+          progress.put(updatedEntry);
+          localProgress.set(targetBankId, updatedEntry);
         }
         const apiConfigKey = practiceStorageKey(API_CONFIG_STORAGE_KEY, target);
         if (snapshot.apiConfig && !sessionStorage.getItem(apiConfigKey) && !getCloudMemoryApiConfig(target)) {

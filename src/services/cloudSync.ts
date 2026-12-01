@@ -10,8 +10,15 @@ import {
 } from '../core/practiceScope';
 import { createEmptyStore, saveStore } from '../core/storage';
 import type { CachedAiExplanation, Question, UserStore } from '../types/quiz';
+import {
+  computeBankContentSignature,
+  deduplicateBankLibrary,
+  EMPTY_BANK_SIGNATURE,
+  mergeClonedBankAnalysis,
+  mergeClonedBankProgress,
+} from '../core/bankDedup';
 import { computeV1BankCounts } from '../utils/bankCatalog';
-import { getBankDb, sanitizeUserStore } from '../utils/bankDb';
+import { getBankDb, isStoreNonEmpty, sanitizeUserStore } from '../utils/bankDb';
 import { BUILTIN_AI_BANK_ID, isBuiltinBankId, type BankRecord } from '../utils/quizImportTypes';
 import {
   clearCloudMemoryApiConfigs,
@@ -555,13 +562,122 @@ export async function hydrateAccountFromCloud(
       }
     }
 
+    const removedCloudCloneIds = new Set<string>();
+    const mergedProgressByPrimary = new Map<string, UserStore>();
+    const mergedBanksToQueue = new Map<string, BankRecord>();
+
     if (banksRes.status === 'fulfilled') {
       const cloudIds = new Set<string>();
       const localBanks = await bankDb.listCustomBanks();
       if (epoch !== sessionEpoch) return;
 
-      for (const entry of banksRes.value) {
+      const cloudEntryById = new Map(banksRes.value.map((entry) => [entry.bank.id, entry]));
+      const cloudEntries = [...banksRes.value];
+      let effectiveCloudEntries = cloudEntries;
+
+      // Check if cloud itself contains duplicate content clones (e.g. imported separately on PC & iOS)
+      const cloudSigs = new Set<string>();
+      let hasCloudContentDuplicates = false;
+      for (const entry of cloudEntries) {
+        const sig = computeBankContentSignature(entry.bank.data.questions);
+        if (sig === EMPTY_BANK_SIGNATURE) continue;
+        if (cloudSigs.has(sig)) {
+          hasCloudContentDuplicates = true;
+          break;
+        }
+        cloudSigs.add(sig);
+      }
+
+      if (hasCloudContentDuplicates) {
+        const activeBankId = await bankDb.getActiveBankId();
+        if (epoch !== sessionEpoch) return;
+        const dedupProgress: Record<string, UserStore> = {};
+        for (const entry of cloudEntries) {
+          const bankId = entry.bank.id;
+          let combined: UserStore | undefined;
+          const localProg = await bankDb.getBankProgress(bankId);
+          if (epoch !== sessionEpoch) return;
+          if (localProg && isStoreNonEmpty(sanitizeUserStore(localProg))) {
+            combined = sanitizeUserStore(localProg);
+          }
+          if (progressRes.status === 'fulfilled' && progressRes.value[bankId]?.store) {
+            combined = mergeClonedBankProgress(combined, progressRes.value[bankId].store);
+          }
+          const pending = pendingProgress.get(bankId);
+          if (pending?.kind === 'save') {
+            combined = mergeClonedBankProgress(combined, pending.store);
+          }
+          if (combined) {
+            dedupProgress[bankId] = combined;
+          }
+        }
+
+        const deduped = deduplicateBankLibrary({
+          banks: cloudEntries.map((entry) => entry.bank),
+          progressByBank: dedupProgress,
+          activeBankId,
+        });
+
+        if (deduped.merges.length > 0) {
+          const mergedBankById = new Map(deduped.banks.map((b) => [b.id, b]));
+          for (const bankToSave of deduped.mergedBanksToSave) {
+            mergedBanksToQueue.set(bankToSave.id, bankToSave);
+          }
+
+          for (const merge of deduped.merges) {
+            const primaryStore = deduped.progressByBank[merge.primaryId];
+            if (primaryStore && deduped.changedBankIds.has(merge.primaryId)) {
+              mergedProgressByPrimary.set(merge.primaryId, primaryStore);
+            }
+            for (const removedId of merge.removedIds) {
+              if (isBuiltinBankId(removedId)) continue;
+              removedCloudCloneIds.add(removedId);
+              const removedEntry = cloudEntryById.get(removedId);
+              clearBankUpdateTimer(removedId);
+              clearProgressTimer(removedId);
+              pendingBankUpdates.delete(removedId);
+              pendingCreateBanks.delete(removedId);
+              pendingProgress.delete(removedId);
+              failedBankOps.delete(removedId);
+              await bankDb.deleteCustomBank(removedId);
+              if (epoch !== sessionEpoch) return;
+              if (removedEntry) {
+                try {
+                  await deleteCloudBank(removedId, removedEntry.revision);
+                } catch {
+                  failedBankOps.set(removedId, { kind: 'delete', bankId: removedId });
+                }
+                if (epoch !== sessionEpoch) return;
+              }
+              bankRevisions.delete(removedId);
+              lastSyncedBanks.delete(removedId);
+              progressRevisions.delete(removedId);
+              lastSyncedProgress.delete(removedId);
+              banksChanged = true;
+            }
+          }
+
+          if (deduped.activeBankId !== activeBankId) {
+            await bankDb.setActiveBankId(deduped.activeBankId);
+            if (epoch !== sessionEpoch) return;
+          }
+
+          effectiveCloudEntries = cloudEntries
+            .filter((entry) => !removedCloudCloneIds.has(entry.bank.id))
+            .map((entry) => ({
+              ...entry,
+              bank: mergedBankById.get(entry.bank.id) ?? entry.bank,
+            }));
+        }
+      }
+
+      const keptCloudBySig = new Map<string, BankRecord>();
+      for (const entry of effectiveCloudEntries) {
         cloudIds.add(entry.bank.id);
+        const sig = computeBankContentSignature(entry.bank.data.questions);
+        if (sig !== EMPTY_BANK_SIGNATURE && !keptCloudBySig.has(sig)) {
+          keptCloudBySig.set(sig, entry.bank);
+        }
         if (
           failedBankOps.has(entry.bank.id) ||
           pendingBankUpdates.has(entry.bank.id) ||
@@ -578,6 +694,7 @@ export async function hydrateAccountFromCloud(
       }
 
       for (const localBank of localBanks) {
+        if (removedCloudCloneIds.has(localBank.id)) continue;
         if (
           !cloudIds.has(localBank.id) &&
           !failedBankOps.has(localBank.id) &&
@@ -592,6 +709,59 @@ export async function hydrateAccountFromCloud(
           progressRevisions.delete(localBank.id);
           lastSyncedProgress.delete(localBank.id);
           banksChanged = true;
+          continue;
+        }
+
+        // Collapse offline-created local clones that match an already-synced cloud bank by content
+        if (!cloudIds.has(localBank.id) && !activeBankWrites.has(localBank.id)) {
+          const localSig = computeBankContentSignature(localBank.data.questions);
+          const cloudPeer = localSig !== EMPTY_BANK_SIGNATURE ? keptCloudBySig.get(localSig) : undefined;
+          if (cloudPeer) {
+            const mergedAnalysis = mergeClonedBankAnalysis(cloudPeer, localBank);
+            if (mergedAnalysis.changed) {
+              keptCloudBySig.set(localSig, mergedAnalysis.bank);
+              await bankDb.saveCustomBank(mergedAnalysis.bank);
+              if (epoch !== sessionEpoch) return;
+              mergedBanksToQueue.set(mergedAnalysis.bank.id, mergedAnalysis.bank);
+            }
+
+            const localCloneProg = await bankDb.getBankProgress(localBank.id);
+            if (epoch !== sessionEpoch) return;
+            const pendingCloneProg = pendingProgress.get(localBank.id);
+            let cloneCombined = localCloneProg && isStoreNonEmpty(sanitizeUserStore(localCloneProg))
+              ? sanitizeUserStore(localCloneProg)
+              : undefined;
+            if (pendingCloneProg?.kind === 'save') {
+              cloneCombined = mergeClonedBankProgress(cloneCombined, pendingCloneProg.store);
+            }
+            if (cloneCombined) {
+              const peerCurrent =
+                mergedProgressByPrimary.get(cloudPeer.id) ??
+                (progressRes.status === 'fulfilled' ? progressRes.value[cloudPeer.id]?.store : undefined) ??
+                (await bankDb.getBankProgress(cloudPeer.id));
+              if (epoch !== sessionEpoch) return;
+              mergedProgressByPrimary.set(
+                cloudPeer.id,
+                mergeClonedBankProgress(peerCurrent, cloneCombined),
+              );
+            }
+
+            clearBankUpdateTimer(localBank.id);
+            clearProgressTimer(localBank.id);
+            pendingCreateBanks.delete(localBank.id);
+            pendingBankUpdates.delete(localBank.id);
+            pendingProgress.delete(localBank.id);
+            failedBankOps.delete(localBank.id);
+            await bankDb.deleteCustomBank(localBank.id);
+            if (epoch !== sessionEpoch) return;
+            const currentActive = await bankDb.getActiveBankId();
+            if (epoch !== sessionEpoch) return;
+            if (currentActive === localBank.id) {
+              await bankDb.setActiveBankId(cloudPeer.id);
+              if (epoch !== sessionEpoch) return;
+            }
+            banksChanged = true;
+          }
         }
       }
     } else {
@@ -601,9 +771,11 @@ export async function hydrateAccountFromCloud(
     if (progressRes.status === 'fulfilled') {
       for (const [bankId, entry] of Object.entries(progressRes.value)) {
         if (epoch !== sessionEpoch) return;
+        if (removedCloudCloneIds.has(bankId)) continue;
         if (failedBankOps.get(bankId)?.kind === 'delete') continue;
         progressRevisions.set(bankId, entry.revision);
         lastSyncedProgress.set(bankId, sanitizeUserStore(entry.store));
+        if (mergedProgressByPrimary.has(bankId)) continue;
         if (entry.revision <= 0) continue;
 
         const pending = pendingProgress.get(bankId);
@@ -627,6 +799,17 @@ export async function hydrateAccountFromCloud(
       }
     } else {
       anyRejected = true;
+    }
+
+    for (const [primaryId, mergedStore] of mergedProgressByPrimary.entries()) {
+      await bankDb.saveBankProgress(primaryId, mergedStore);
+      if (epoch !== sessionEpoch) return;
+      queueCloudProgressSave(scope, primaryId, mergedStore);
+      progressChanged = true;
+    }
+
+    for (const bankToQueue of mergedBanksToQueue.values()) {
+      queueCloudBankUpdate(scope, bankToQueue);
     }
 
     if (epoch !== sessionEpoch) return;

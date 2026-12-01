@@ -18,6 +18,12 @@ import {
   syncCloudProgressReset,
 } from '../services/cloudSync';
 import type { UserStore } from '../types/quiz';
+import {
+  computeBankContentSignature,
+  dedupeBanksById,
+  deduplicateBankLibrary,
+  mergeClonedBankProgress,
+} from '../core/bankDedup';
 import { BUILTIN_AI_BANK, BUILTIN_GUIDE_BANK, buildBankViewModel, type BankViewModel } from './bankCatalog';
 import { getBankDb, type CreateCustomBankInput } from './bankDb';
 import { BUILTIN_AI_BANK_ID, BUILTIN_GUIDE_BANK_ID, isBuiltinBankId, type BankRecord } from './quizImportTypes';
@@ -52,13 +58,23 @@ export interface BankLibraryApi {
 }
 
 function sortLibraryBanks(customBanks: BankRecord[]): BankRecord[] {
-  const customSorted = [...customBanks]
+  const customSorted = dedupeBanksById(customBanks)
     .filter((b) => !isBuiltinBankId(b.id) && !b.builtin)
     .sort((a, b) => b.updatedAt - a.updatedAt || b.createdAt - a.createdAt);
   return [BUILTIN_GUIDE_BANK, ...customSorted];
 }
 
 const HISTORICAL_BANK_IDS = [BUILTIN_AI_BANK_ID];
+const BUILTIN_AI_SIGNATURE = computeBankContentSignature(BUILTIN_AI_BANK.data.questions);
+
+function findCustomLegacyAiBank(banks: readonly BankRecord[]): BankRecord | undefined {
+  return banks.find(
+    (b) =>
+      !isBuiltinBankId(b.id) &&
+      !b.builtin &&
+      computeBankContentSignature(b.data.questions) === BUILTIN_AI_SIGNATURE,
+  );
+}
 
 function canRestoreLegacyBank(scope: PracticeScope, store: UserStore | undefined): boolean {
   return isAccountPracticeScope(scope) && Boolean(store && BUILTIN_AI_BANK.data.questions.some(({ id }) =>
@@ -89,6 +105,67 @@ export function useBankLibrary(): BankLibraryApi {
   useEffect(() => {
     let cancelled = false;
     mountedRef.current = true;
+    const reconcileLoadedLibrary = (
+      rawBanks: BankRecord[],
+      rawProgress: Record<string, UserStore>,
+      candidateActiveBankId: string,
+      allowLegacyMerge: boolean,
+    ) => {
+      const hasLegacyClone = Boolean(findCustomLegacyAiBank(rawBanks));
+      const legacyPresent = allowLegacyMerge && hasLegacyClone && canRestoreLegacyBank(scope, rawProgress[BUILTIN_AI_BANK_ID]);
+      const dedupInputBanks = legacyPresent ? [...rawBanks, BUILTIN_AI_BANK] : rawBanks;
+      const deduped = deduplicateBankLibrary({
+        banks: dedupInputBanks,
+        progressByBank: rawProgress,
+        activeBankId: candidateActiveBankId,
+      });
+
+      const finalBanks = sortLibraryBanks(deduped.banks);
+      const finalProgress: Record<string, UserStore> = { ...deduped.progressByBank };
+      for (const b of finalBanks) {
+        if (!finalProgress[b.id]) {
+          finalProgress[b.id] = createEmptyStore();
+        }
+      }
+
+      if (deduped.merges.length > 0) {
+        for (const bankToSave of deduped.mergedBanksToSave) {
+          if (isBuiltinBankId(bankToSave.id)) continue;
+          void bankDb.saveCustomBank(bankToSave);
+          if (isAccountPracticeScope(scope)) {
+            queueCloudBankUpdate(scope, bankToSave);
+          }
+        }
+        for (const merge of deduped.merges) {
+          const primaryStore = finalProgress[merge.primaryId];
+          if (primaryStore && deduped.changedBankIds.has(merge.primaryId)) {
+            void bankDb.saveBankProgress(merge.primaryId, primaryStore);
+            if (isAccountPracticeScope(scope)) {
+              queueCloudProgressSave(scope, merge.primaryId, primaryStore);
+            }
+          }
+          for (const removedId of merge.removedIds) {
+            if (isBuiltinBankId(removedId)) continue;
+            if (bankWriteQueuesRef.current.has(removedId)) continue;
+            void bankDb.deleteCustomBank(removedId);
+            if (isAccountPracticeScope(scope)) {
+              void syncCloudBankDelete(scope, removedId);
+            }
+          }
+        }
+        if (deduped.activeBankId !== candidateActiveBankId) {
+          void bankDb.setActiveBankId(deduped.activeBankId);
+        }
+      }
+
+      return {
+        banks: finalBanks,
+        progressByBank: finalProgress,
+        activeBankId: deduped.activeBankId,
+        redirected: deduped.activeBankId !== candidateActiveBankId,
+      };
+    };
+
     void bankDb
       .initBankDb(BUILTIN_GUIDE_BANK, HISTORICAL_BANK_IDS)
       .then((res) => {
@@ -104,30 +181,32 @@ export function useBankLibrary(): BankLibraryApi {
           mergedBanksMap.set(b.id, b);
         }
       }
-      const nextBanks = sortLibraryBanks(Array.from(mergedBanksMap.values()));
-      banksRef.current = nextBanks;
-      setBanks(nextBanks);
+      const rawNextBanks = sortLibraryBanks(Array.from(mergedBanksMap.values()));
 
-      const nextProgress: Record<string, UserStore> = { ...res.progressByBank };
+      const rawProgress: Record<string, UserStore> = { ...res.progressByBank };
       for (const dirtyId of dirtyProgressRef.current) {
         if (progressRef.current[dirtyId]) {
-          nextProgress[dirtyId] = progressRef.current[dirtyId]!;
-          void bankDb.saveBankProgress(dirtyId, nextProgress[dirtyId]!);
+          rawProgress[dirtyId] = progressRef.current[dirtyId]!;
+          void bankDb.saveBankProgress(dirtyId, rawProgress[dirtyId]!);
         }
       }
-      for (const b of nextBanks) {
-        if (!nextProgress[b.id]) {
-          nextProgress[b.id] = createEmptyStore();
-        }
-      }
-      progressRef.current = nextProgress;
-      setProgressByBank(nextProgress);
 
-      if (!activeTouchedRef.current) {
-        const validIds = new Set(nextBanks.map((b) => b.id));
-        const nextActive = validIds.has(res.activeBankId) ||
-          (res.activeBankId === BUILTIN_AI_BANK_ID && canRestoreLegacyBank(scope, nextProgress[BUILTIN_AI_BANK_ID]))
-          ? res.activeBankId
+      const candidateActive = activeTouchedRef.current ? activeBankIdRef.current : res.activeBankId;
+      const reconciled = reconcileLoadedLibrary(rawNextBanks, rawProgress, candidateActive, true);
+
+      banksRef.current = reconciled.banks;
+      setBanks(reconciled.banks);
+      progressRef.current = reconciled.progressByBank;
+      setProgressByBank(reconciled.progressByBank);
+
+      if (!activeTouchedRef.current || reconciled.redirected) {
+        const validIds = new Set(reconciled.banks.map((b) => b.id));
+        const hasLegacyClone = Boolean(findCustomLegacyAiBank(reconciled.banks));
+        const nextActive = validIds.has(reconciled.activeBankId) ||
+          (!hasLegacyClone &&
+            reconciled.activeBankId === BUILTIN_AI_BANK_ID &&
+            canRestoreLegacyBank(scope, reconciled.progressByBank[BUILTIN_AI_BANK_ID]))
+          ? reconciled.activeBankId
           : BUILTIN_GUIDE_BANK_ID;
         activeBankIdRef.current = nextActive;
         setActiveBankIdState(nextActive);
@@ -158,24 +237,33 @@ export function useBankLibrary(): BankLibraryApi {
             syncedById.delete(queuedId);
           }
         }
-        const syncedBanks = sortLibraryBanks(Array.from(syncedById.values()));
-        banksRef.current = syncedBanks;
-        setBanks(syncedBanks);
+        const syncedRawBanks = sortLibraryBanks(Array.from(syncedById.values()));
+        const reconciled = reconcileLoadedLibrary(
+          syncedRawBanks,
+          { ...res.progressByBank },
+          activeBankIdRef.current,
+          true,
+        );
 
-        const nextProgress: Record<string, UserStore> = { ...res.progressByBank };
-        for (const b of syncedBanks) {
-          if (!nextProgress[b.id]) {
-            nextProgress[b.id] = createEmptyStore();
-          }
-        }
-        progressRef.current = nextProgress;
-        setProgressByBank(nextProgress);
+        banksRef.current = reconciled.banks;
+        setBanks(reconciled.banks);
+        progressRef.current = reconciled.progressByBank;
+        setProgressByBank(reconciled.progressByBank);
 
-        const validIds = new Set(syncedBanks.map((b) => b.id));
-        if (!validIds.has(activeBankIdRef.current) &&
-          !(activeBankIdRef.current === BUILTIN_AI_BANK_ID && canRestoreLegacyBank(scope, nextProgress[BUILTIN_AI_BANK_ID]))) {
+        const validIds = new Set(reconciled.banks.map((b) => b.id));
+        const hasLegacyClone = Boolean(findCustomLegacyAiBank(reconciled.banks));
+        const nextCandidate = reconciled.activeBankId;
+        if (!validIds.has(nextCandidate) &&
+          !(
+            !hasLegacyClone &&
+            nextCandidate === BUILTIN_AI_BANK_ID &&
+            canRestoreLegacyBank(scope, reconciled.progressByBank[BUILTIN_AI_BANK_ID])
+          )) {
           activeBankIdRef.current = BUILTIN_GUIDE_BANK_ID;
           setActiveBankIdState(BUILTIN_GUIDE_BANK_ID);
+        } else if (nextCandidate !== activeBankIdRef.current) {
+          activeBankIdRef.current = nextCandidate;
+          setActiveBankIdState(nextCandidate);
         }
       }).catch(() => {
         if (!cancelled) setError('无法更新本机题库，请刷新后重试。');
@@ -272,9 +360,12 @@ export function useBankLibrary(): BankLibraryApi {
   );
 
   const switchBank = useCallback(async (bankId: string): Promise<void> => {
-    const exists = banksRef.current.some((b) => b.id === bankId) ||
-      (bankId === BUILTIN_AI_BANK_ID && canRestoreLegacyBank(scope, progressRef.current[bankId]));
-    const targetId = exists ? bankId : BUILTIN_GUIDE_BANK_ID;
+    const customLegacyClone =
+      bankId === BUILTIN_AI_BANK_ID ? findCustomLegacyAiBank(banksRef.current) : undefined;
+    const requestedId = customLegacyClone ? customLegacyClone.id : bankId;
+    const exists = banksRef.current.some((b) => b.id === requestedId) ||
+      (requestedId === BUILTIN_AI_BANK_ID && canRestoreLegacyBank(scope, progressRef.current[requestedId]));
+    const targetId = exists ? requestedId : BUILTIN_GUIDE_BANK_ID;
     activeTouchedRef.current = true;
     activeBankIdRef.current = targetId;
     setActiveBankIdState(targetId);
@@ -293,12 +384,24 @@ export function useBankLibrary(): BankLibraryApi {
       banksRef.current = nextBanks;
       setBanks(nextBanks);
 
+      const legacyStore = progressRef.current[BUILTIN_AI_BANK_ID];
+      const shouldCarryLegacyProgress =
+        computeBankContentSignature(created.data.questions) === BUILTIN_AI_SIGNATURE &&
+        canRestoreLegacyBank(scope, legacyStore);
+      const initialStore = shouldCarryLegacyProgress
+        ? mergeClonedBankProgress(createEmptyStore(), legacyStore)
+        : createEmptyStore();
+
       const nextProgress = {
         ...progressRef.current,
-        [created.id]: createEmptyStore(),
+        [created.id]: initialStore,
       };
       progressRef.current = nextProgress;
       setProgressByBank(nextProgress);
+
+      if (shouldCarryLegacyProgress) {
+        await bankDb.saveBankProgress(created.id, initialStore);
+      }
 
       if (activate) {
         activeTouchedRef.current = true;
@@ -309,6 +412,9 @@ export function useBankLibrary(): BankLibraryApi {
 
       if (isAccountPracticeScope(scope)) {
         await syncCloudBankCreate(scope, created);
+        if (shouldCarryLegacyProgress) {
+          queueCloudProgressSave(scope, created.id, initialStore);
+        }
       }
 
       return created;
@@ -541,9 +647,14 @@ export function useBankLibrary(): BankLibraryApi {
     [bankDb, enqueueBankJob, persistProgressFor, scope],
   );
 
-  const legacyAvailable = canRestoreLegacyBank(scope, progressByBank[BUILTIN_AI_BANK_ID]);
+  const hasCustomLegacyAiClone = useMemo(
+    () => Boolean(findCustomLegacyAiBank(banks)),
+    [banks],
+  );
+  const legacyAvailable =
+    !hasCustomLegacyAiClone && canRestoreLegacyBank(scope, progressByBank[BUILTIN_AI_BANK_ID]);
   const switchableBanks = useMemo(
-    () => legacyAvailable ? [...banks, BUILTIN_AI_BANK] : banks,
+    () => dedupeBanksById(legacyAvailable ? [...banks, BUILTIN_AI_BANK] : banks),
     [banks, legacyAvailable],
   );
   const activeBank = useMemo(

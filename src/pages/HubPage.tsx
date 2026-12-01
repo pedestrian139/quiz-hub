@@ -12,6 +12,7 @@ import {
 import type { BankViewModel } from '../utils/bankCatalog';
 import type { ImportModalTab } from '../utils/BankLibraryContext';
 import { BUILTIN_GUIDE_BANK_ID, type BankRecord } from '../utils/quizImportTypes';
+import { dedupeBanksById } from '../core/bankDedup';
 import { ROUTE_HASH } from '../router/useHashRoute';
 import { Icon } from '../components/Icons';
 
@@ -57,7 +58,15 @@ export function HubPage({
   onOpenImport,
 }: HubPageProps) {
   const { bank, counts, chapters, questions } = viewModel;
-  const usesGuideHandbook = activeBankId === BUILTIN_GUIDE_BANK_ID;
+  const uniqueBanks = useMemo(() => dedupeBanksById(banks), [banks]);
+  const safeActiveBankId = useMemo(
+    () =>
+      uniqueBanks.some((b) => b.id === activeBankId)
+        ? activeBankId
+        : uniqueBanks[0]?.id ?? BUILTIN_GUIDE_BANK_ID,
+    [activeBankId, uniqueBanks],
+  );
+  const usesGuideHandbook = safeActiveBankId === BUILTIN_GUIDE_BANK_ID;
   const accuracyLabel = stats.accuracyPct === null ? '—' : `${stats.accuracyPct}%`;
   const overallCoverage =
     stats.totalCount > 0 ? Math.round((stats.practicedCount / stats.totalCount) * 100) : 0;
@@ -114,10 +123,10 @@ export function HubPage({
               data-testid="bank-switcher"
               aria-label="切换当前题库"
               className="bank-switcher__select"
-              value={activeBankId}
+              value={safeActiveBankId}
               onChange={(e) => onSwitchBank(e.target.value)}
             >
-              {banks.map((b) => (
+              {uniqueBanks.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}（{b.data.questions.length} 题）
                 </option>

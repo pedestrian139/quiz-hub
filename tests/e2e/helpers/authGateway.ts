@@ -535,5 +535,18 @@ export async function installAuthGateway(page: Page) {
       map.set(bankId, updated);
       return updated;
     },
+    seedCloudBank: (
+      email: string,
+      entry: Omit<CloudBankEntry, 'user_id'> & { user_id?: string },
+    ) => {
+      const account = accounts.get(email.trim().toLowerCase());
+      if (!account) throw new Error(`Account ${email} not found`);
+      const stored: CloudBankEntry = {
+        ...entry,
+        user_id: entry.user_id ?? account.user_id,
+      };
+      userBanks(account.user_id).set(stored.bank_id, stored);
+      return stored;
+    },
   };
 }
