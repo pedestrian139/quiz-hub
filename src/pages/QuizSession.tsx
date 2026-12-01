@@ -607,6 +607,9 @@ export function QuizSession({
   const sourceTagText = `${originLabel}${q.source?.ref ? ` · ${q.source.ref}` : ''}`;
   const progressPct = total > 0 ? Math.round(((safeIndex + 1) / total) * 100) : 100;
   const baseExplainText = (q.explain ?? '').trim() || (q.explanation ?? '').trim();
+  const hasAnswerAnalysisContent = isObjectiveQuestion(q.type)
+    ? isGraded && Boolean(currentRecord)
+    : isRevealed || (isShortAiMode && Boolean(shortAiResults[q.id]));
 
   const selectedMulti =
     q.type === 'multi'
@@ -860,40 +863,6 @@ export function QuizSession({
               </div>
             )}
 
-            {isObjectiveQuestion(q.type) && isGraded && currentRecord && (
-              <div
-                data-testid="quiz-feedback"
-                className={`quiz-feedback ${currentRecord.ok === 1 ? 'is-correct' : 'is-wrong'}`}
-              >
-                <div className="quiz-feedback__head">
-                  <strong className="quiz-feedback__status">
-                    <Icon
-                      name={currentRecord.ok === 1 ? 'circleCheck' : 'circleX'}
-                      size={17}
-                      strokeWidth={2.1}
-                    />
-                    {currentRecord.ok === 1 ? '回答正确' : '回答错误'}
-                  </strong>
-                  <span className="quiz-feedback__ans">
-                    你的作答：{formatUserChoiceText(q, currentRecord.choice)} · 正确答案：
-                    <strong>
-                      <RichContent inline content={formatAnswerText(q)} />
-                    </strong>
-                  </span>
-                </div>
-                <div className="quiz-feedback__explain">
-                  <strong>解析：</strong>
-                  <RichContent
-                    content={
-                      baseExplainText ||
-                      '暂无文字解析，可点击下方「AI 深度解析」获取详细思路与逐项排错。'
-                    }
-                  />
-                </div>
-                {q.source?.note && <div className="quiz-feedback__note">补充说明：{q.source.note}</div>}
-              </div>
-            )}
-
             {!isObjectiveQuestion(q.type) && (
               <div className="subjective-block">
                 <div className="short-mode-bar" role="group" aria-label="简答题作答模式">
@@ -917,274 +886,136 @@ export function QuizSession({
                   </button>
                 </div>
 
-                {isShortAiMode ? (
+                {isShortAiMode && !shortAiResults[q.id] && (
                   <div className="short-ai-panel">
-                    {!shortAiResults[q.id] ? (
-                      <>
-                        <textarea
-                          ref={shortAiTextareaRef}
-                          data-testid="short-ai-textarea"
-                          className="short-ai-textarea"
-                          rows={4}
-                          disabled={shortAiLoading}
-                          placeholder="请输入你的简答题作答内容，点击「提交 AI 批改」后将对照参考答案给出评分与点评..."
-                          value={shortDrafts[q.id] ?? ''}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setShortDrafts((prev) => ({ ...prev, [q.id]: val }));
-                          }}
-                        />
+                    <textarea
+                      ref={shortAiTextareaRef}
+                      data-testid="short-ai-textarea"
+                      className="short-ai-textarea"
+                      rows={4}
+                      disabled={shortAiLoading}
+                      placeholder="请输入你的简答题作答内容，点击「提交 AI 批改」后将对照参考答案给出评分与点评..."
+                      value={shortDrafts[q.id] ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setShortDrafts((prev) => ({ ...prev, [q.id]: val }));
+                      }}
+                    />
 
-                        <div className="short-ai-actions">
-                          <p data-testid="short-ai-cost-hint" className="short-ai-cost-hint">
-                            AI 批改模式 · 点击提交后将调用当前 API 并消耗少量 Token，可随时切回免费三级自评
-                          </p>
-                          <button
-                            type="button"
-                            data-testid="short-ai-submit"
-                            className="btn btn--primary"
-                            disabled={shortAiLoading || !(shortDrafts[q.id] ?? '').trim()}
-                            onClick={() => void handleSubmitShortAi()}
-                          >
-                            {shortAiLoading ? 'AI 批改中...' : '提交 AI 批改'}
-                          </button>
-                        </div>
-
-                        {shortAiError?.kind === 'missing-key' && (
-                          <div
-                            data-testid="short-ai-missing-key"
-                            className="short-ai-banner short-ai-banner--warn"
-                            role="alert"
-                          >
-                            <div className="short-ai-banner__msg">{shortAiError.message}</div>
-                            <div className="short-ai-banner__actions">
-                              <button
-                                type="button"
-                                data-testid="short-ai-open-settings"
-                                className="btn btn--primary btn--sm"
-                                onClick={requestOpenApiSettings}
-                              >
-                                打开 API 配置
-                              </button>
-                              <button
-                                type="button"
-                                data-testid="short-ai-switch-self"
-                                className="btn btn--ghost btn--sm"
-                                onClick={() => handleSwitchShortMode('self')}
-                              >
-                                切回三级自评
-                              </button>
-                            </div>
-                          </div>
-                        )}
-
-                        {shortAiError?.kind === 'api-error' && (
-                          <div
-                            data-testid="short-ai-error"
-                            className="short-ai-banner short-ai-banner--bad"
-                            role="alert"
-                          >
-                            <div className="short-ai-banner__msg">{shortAiError.message}</div>
-                            <div className="short-ai-banner__actions">
-                              <button
-                                type="button"
-                                data-testid="short-ai-switch-self"
-                                className="btn btn--ghost btn--sm"
-                                onClick={() => handleSwitchShortMode('self')}
-                              >
-                                切回三级自评
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <div data-testid="short-ai-result" className="short-ai-result">
-                          <div className="short-ai-result__head">
-                            <div className="short-ai-result__score-group">
-                              <span
-                                className={`ai-grade-score ${
-                                  shortAiResults[q.id]!.score >= 80
-                                    ? 'ai-grade-score--ok'
-                                    : shortAiResults[q.id]!.score >= 50
-                                      ? 'ai-grade-score--warn'
-                                      : 'ai-grade-score--bad'
-                                }`}
-                              >
-                                {shortAiResults[q.id]!.score} / 100
-                              </span>
-                              <span className="short-ai-result__level-badge">
-                                建议掌握度：
-                                {shortAiResults[q.id]!.suggestedLevel === 2
-                                  ? '完全会'
-                                  : shortAiResults[q.id]!.suggestedLevel === 1
-                                    ? '有点模糊'
-                                    : '不会'}
-                              </span>
-                            </div>
-                            <button
-                              type="button"
-                              data-testid="short-ai-retry"
-                              className="btn btn--ghost btn--sm"
-                              onClick={handleRetryShortAi}
-                            >
-                              重新作答
-                            </button>
-                          </div>
-
-                          {(shortDrafts[q.id] ?? '').trim() && (
-                            <div className="short-ai-result__draft">
-                              <span className="short-ai-result__draft-label">我的作答：</span>
-                              <span>{shortDrafts[q.id]}</span>
-                            </div>
-                          )}
-
-                          <div className="short-ai-result__comment">
-                            <strong>简明点评：</strong>
-                            <span>{shortAiResults[q.id]!.comment}</span>
-                          </div>
-
-                          <div className="ai-grade-cols">
-                            <div className="ai-grade-box ai-grade-box--ok">
-                              <div className="ai-grade-box__label">命中要点</div>
-                              {shortAiResults[q.id]!.matchedPoints.length > 0 ? (
-                                <ul>
-                                  {shortAiResults[q.id]!.matchedPoints.map((pt, i) => (
-                                    <li key={i}>{pt}</li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <div>暂未命中明确采分要点</div>
-                              )}
-                            </div>
-                            <div className="ai-grade-box ai-grade-box--warn">
-                              <div className="ai-grade-box__label">遗漏要点</div>
-                              {shortAiResults[q.id]!.missingPoints.length > 0 ? (
-                                <ul>
-                                  {shortAiResults[q.id]!.missingPoints.map((pt, i) => (
-                                    <li key={i}>{pt}</li>
-                                  ))}
-                                </ul>
-                              ) : (
-                                <div>核心要点已覆盖完整！</div>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <p data-testid="short-ai-cost-hint" className="short-ai-cost-hint">
-                          AI 批改模式 · 点击提交后将调用当前 API 并消耗少量 Token，可随时切回免费三级自评
-                        </p>
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  !isRevealed && (
-                    <div className="reveal-box">
-                      <p className="reveal-box__tip">
-                        建议先在脑海或草稿中梳理核心采分关键词，再展开标准参考答案对照自评。
+                    <div className="short-ai-actions">
+                      <p data-testid="short-ai-cost-hint" className="short-ai-cost-hint">
+                        AI 批改模式 · 点击提交后将调用当前 API 并消耗少量 Token，可随时切回免费三级自评
                       </p>
                       <button
                         type="button"
-                        data-testid="btn-reveal-answer"
+                        data-testid="short-ai-submit"
                         className="btn btn--primary"
-                        onClick={handleReveal}
+                        disabled={shortAiLoading || !(shortDrafts[q.id] ?? '').trim()}
+                        onClick={() => void handleSubmitShortAi()}
                       >
-                        <Icon name="sparkles" size={16} />
-                        显示参考答案
+                        {shortAiLoading ? 'AI 批改中...' : '提交 AI 批改'}
                       </button>
                     </div>
-                  )
+
+                    {shortAiError?.kind === 'missing-key' && (
+                      <div
+                        data-testid="short-ai-missing-key"
+                        className="short-ai-banner short-ai-banner--warn"
+                        role="alert"
+                      >
+                        <div className="short-ai-banner__msg">{shortAiError.message}</div>
+                        <div className="short-ai-banner__actions">
+                          <button
+                            type="button"
+                            data-testid="short-ai-open-settings"
+                            className="btn btn--primary btn--sm"
+                            onClick={requestOpenApiSettings}
+                          >
+                            打开 API 配置
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="short-ai-switch-self"
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => handleSwitchShortMode('self')}
+                          >
+                            切回三级自评
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {shortAiError?.kind === 'api-error' && (
+                      <div
+                        data-testid="short-ai-error"
+                        className="short-ai-banner short-ai-banner--bad"
+                        role="alert"
+                      >
+                        <div className="short-ai-banner__msg">{shortAiError.message}</div>
+                        <div className="short-ai-banner__actions">
+                          <button
+                            type="button"
+                            data-testid="short-ai-switch-self"
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => handleSwitchShortMode('self')}
+                          >
+                            切回三级自评
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!isShortAiMode && !isRevealed && (
+                  <div className="reveal-box">
+                    <p className="reveal-box__tip">
+                      建议先在脑海或草稿中梳理核心采分关键词，再展开标准参考答案对照自评。
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="btn-reveal-answer"
+                      className="btn btn--primary"
+                      onClick={handleReveal}
+                    >
+                      <Icon name="sparkles" size={16} />
+                      显示参考答案
+                    </button>
+                  </div>
                 )}
 
                 {isRevealed && (
-                  <>
-                    <div data-testid="q-ref-answer" className="ref-answer-card">
-                      <div className="ref-answer-card__section">
-                        <div className="ref-answer-card__label">标准参考答案</div>
-                        <div className="ref-answer-card__text">
-                          <RichContent content={formatAnswerText(q)} />
-                        </div>
-                      </div>
-
-                      {Array.isArray(q.keyPoints) && q.keyPoints.length > 0 && (
-                        <div className="ref-answer-card__section">
-                          <div className="ref-answer-card__label">核心采分要点</div>
-                          <ul className="ref-answer-card__kp">
-                            {q.keyPoints.map((kp, i) => (
-                              <li key={i}>
-                                <RichContent inline content={kp} />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-
-                      {baseExplainText && (
-                        <div className="ref-answer-card__explain">
-                          <strong>解析与考点溯源：</strong>
-                          <RichContent content={baseExplainText} />
-                        </div>
-                      )}
+                  <div className="selfcheck-panel" role="group" aria-label="主观题掌握程度自评">
+                    <div className="selfcheck-panel__title">
+                      请自评掌握程度（选“有点模糊”或“不会”将自动加入错题本）：
                     </div>
-
-                    <div className="selfcheck-panel" role="group" aria-label="主观题掌握程度自评">
-                      <div className="selfcheck-panel__title">
-                        请自评掌握程度（选“有点模糊”或“不会”将自动加入错题本）：
-                      </div>
-                      <div className="selfcheck-grid">
-                        {MASTERY_OPTIONS.map((item) => {
-                          const active = currentMastery === item.level;
-                          return (
-                            <button
-                              key={item.level}
-                              type="button"
-                              data-testid={`selfcheck-${item.level}`}
-                              aria-pressed={active ? 'true' : 'false'}
-                              className={`selfcheck-btn selfcheck-btn--${item.tone}${active ? ' is-active' : ''}`}
-                              onClick={() => handleSelfCheckWithAutoExplain(item.level)}
-                            >
-                              <span className="selfcheck-btn__main">
-                                <Icon name={item.icon} size={17} />
-                                <span>{item.label}</span>
-                              </span>
-                              <span className="selfcheck-btn__hint" aria-hidden="true">
-                                {item.hint}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                    <div className="selfcheck-grid">
+                      {MASTERY_OPTIONS.map((item) => {
+                        const active = currentMastery === item.level;
+                        return (
+                          <button
+                            key={item.level}
+                            type="button"
+                            data-testid={`selfcheck-${item.level}`}
+                            aria-pressed={active ? 'true' : 'false'}
+                            className={`selfcheck-btn selfcheck-btn--${item.tone}${active ? ' is-active' : ''}`}
+                            onClick={() => handleSelfCheckWithAutoExplain(item.level)}
+                          >
+                            <span className="selfcheck-btn__main">
+                              <Icon name={item.icon} size={17} />
+                              <span>{item.label}</span>
+                            </span>
+                            <span className="selfcheck-btn__hint" aria-hidden="true">
+                              {item.hint}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </>
+                  </div>
                 )}
               </div>
             )}
-
-            <div className="ai-workspace-controls">
-              <label className="workspace-auto-toggle">
-                <input
-                  type="checkbox"
-                  data-testid="ai-auto-explain-toggle"
-                  checked={prefs.autoExplainOnWrong}
-                  onChange={(e) => setAutoExplainOnWrong(e.target.checked)}
-                />
-                <span>答错自动触发 AI 解析</span>
-              </label>
-
-              <button
-                type="button"
-                data-testid="ai-btn-explain"
-                className={`ai-tutor-btn ai-tutor-btn--accent${tutor.drawerOpen ? ' is-active' : ''}`}
-                onClick={() => void tutor.runExplain(false)}
-              >
-                <Icon name="sparkles" size={14} />
-                <span>AI 深度解析</span>
-              </button>
-            </div>
-
-            <AiTutorInlinePanel tutor={tutor} />
           </article>
 
           <div data-testid="workspace-mobile-bar" className="session-nav-bar workspace-mobile-bar">
@@ -1244,6 +1075,181 @@ export function QuizSession({
               </button>
             )}
           </div>
+
+          <section
+            className={`question-card answer-analysis-card${hasAnswerAnalysisContent ? '' : ' answer-analysis-card--empty'}`}
+            aria-label="答案解析与 AI 助教"
+          >
+            {isObjectiveQuestion(q.type) && isGraded && currentRecord && (
+              <div
+                data-testid="quiz-feedback"
+                className={`quiz-feedback ${currentRecord.ok === 1 ? 'is-correct' : 'is-wrong'}`}
+              >
+                <div className="quiz-feedback__head">
+                  <strong className="quiz-feedback__status">
+                    <Icon
+                      name={currentRecord.ok === 1 ? 'circleCheck' : 'circleX'}
+                      size={17}
+                      strokeWidth={2.1}
+                    />
+                    {currentRecord.ok === 1 ? '回答正确' : '回答错误'}
+                  </strong>
+                  <span className="quiz-feedback__ans">
+                    你的作答：{formatUserChoiceText(q, currentRecord.choice)} · 正确答案：
+                    <strong>
+                      <RichContent inline content={formatAnswerText(q)} />
+                    </strong>
+                  </span>
+                </div>
+                <div className="quiz-feedback__explain">
+                  <strong>解析：</strong>
+                  <RichContent
+                    content={
+                      baseExplainText ||
+                      '暂无文字解析，可点击下方「AI 深度解析」获取详细思路与逐项排错。'
+                    }
+                  />
+                </div>
+                {q.source?.note && <div className="quiz-feedback__note">补充说明：{q.source.note}</div>}
+              </div>
+            )}
+
+            {!isObjectiveQuestion(q.type) && isShortAiMode && shortAiResults[q.id] && (
+              <div className="short-ai-panel">
+                <div data-testid="short-ai-result" className="short-ai-result">
+                  <div className="short-ai-result__head">
+                    <div className="short-ai-result__score-group">
+                      <span
+                        className={`ai-grade-score ${
+                          shortAiResults[q.id]!.score >= 80
+                            ? 'ai-grade-score--ok'
+                            : shortAiResults[q.id]!.score >= 50
+                              ? 'ai-grade-score--warn'
+                              : 'ai-grade-score--bad'
+                        }`}
+                      >
+                        {shortAiResults[q.id]!.score} / 100
+                      </span>
+                      <span className="short-ai-result__level-badge">
+                        建议掌握度：
+                        {shortAiResults[q.id]!.suggestedLevel === 2
+                          ? '完全会'
+                          : shortAiResults[q.id]!.suggestedLevel === 1
+                            ? '有点模糊'
+                            : '不会'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="short-ai-retry"
+                      className="btn btn--ghost btn--sm"
+                      onClick={handleRetryShortAi}
+                    >
+                      重新作答
+                    </button>
+                  </div>
+
+                  {(shortDrafts[q.id] ?? '').trim() && (
+                    <div className="short-ai-result__draft">
+                      <span className="short-ai-result__draft-label">我的作答：</span>
+                      <span>{shortDrafts[q.id]}</span>
+                    </div>
+                  )}
+
+                  <div className="short-ai-result__comment">
+                    <strong>简明点评：</strong>
+                    <span>{shortAiResults[q.id]!.comment}</span>
+                  </div>
+
+                  <div className="ai-grade-cols">
+                    <div className="ai-grade-box ai-grade-box--ok">
+                      <div className="ai-grade-box__label">命中要点</div>
+                      {shortAiResults[q.id]!.matchedPoints.length > 0 ? (
+                        <ul>
+                          {shortAiResults[q.id]!.matchedPoints.map((pt, i) => (
+                            <li key={i}>{pt}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div>暂未命中明确采分要点</div>
+                      )}
+                    </div>
+                    <div className="ai-grade-box ai-grade-box--warn">
+                      <div className="ai-grade-box__label">遗漏要点</div>
+                      {shortAiResults[q.id]!.missingPoints.length > 0 ? (
+                        <ul>
+                          {shortAiResults[q.id]!.missingPoints.map((pt, i) => (
+                            <li key={i}>{pt}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div>核心要点已覆盖完整！</div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <p data-testid="short-ai-cost-hint" className="short-ai-cost-hint">
+                  AI 批改模式 · 点击提交后将调用当前 API 并消耗少量 Token，可随时切回免费三级自评
+                </p>
+              </div>
+            )}
+
+            {!isObjectiveQuestion(q.type) && isRevealed && (
+              <div data-testid="q-ref-answer" className="ref-answer-card">
+                <div className="ref-answer-card__section">
+                  <div className="ref-answer-card__label">标准参考答案</div>
+                  <div className="ref-answer-card__text">
+                    <RichContent content={formatAnswerText(q)} />
+                  </div>
+                </div>
+
+                {Array.isArray(q.keyPoints) && q.keyPoints.length > 0 && (
+                  <div className="ref-answer-card__section">
+                    <div className="ref-answer-card__label">核心采分要点</div>
+                    <ul className="ref-answer-card__kp">
+                      {q.keyPoints.map((kp, i) => (
+                        <li key={i}>
+                          <RichContent inline content={kp} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {baseExplainText && (
+                  <div className="ref-answer-card__explain">
+                    <strong>解析与考点溯源：</strong>
+                    <RichContent content={baseExplainText} />
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="ai-workspace-controls">
+              <label className="workspace-auto-toggle">
+                <input
+                  type="checkbox"
+                  data-testid="ai-auto-explain-toggle"
+                  checked={prefs.autoExplainOnWrong}
+                  onChange={(e) => setAutoExplainOnWrong(e.target.checked)}
+                />
+                <span>答错自动触发 AI 解析</span>
+              </label>
+
+              <button
+                type="button"
+                data-testid="ai-btn-explain"
+                className={`ai-tutor-btn ai-tutor-btn--accent${tutor.drawerOpen ? ' is-active' : ''}`}
+                onClick={() => void tutor.runExplain(false)}
+              >
+                <Icon name="sparkles" size={14} />
+                <span>AI 深度解析</span>
+              </button>
+            </div>
+
+            <AiTutorInlinePanel tutor={tutor} />
+          </section>
 
           {sheetOpen && (
             <section

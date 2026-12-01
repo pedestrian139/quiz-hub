@@ -302,6 +302,62 @@
   }
 }
 
+.answer-analysis-card {
+  padding: 18px 22px;
+  gap: 16px;
+}
+
+.answer-analysis-card .ai-tutor-root {
+  margin-top: 0;
+}
+
+@media (max-width: 520px) {
+  .answer-analysis-card {
+    padding: 14px 16px;
+    gap: 14px;
+  }
+
+  .selfcheck-panel {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .selfcheck-panel__title {
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+
+  .selfcheck-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .selfcheck-btn {
+    min-height: 46px;
+    padding: 8px 4px;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .selfcheck-btn__main {
+    gap: 3px;
+    font-size: 12.5px;
+    white-space: nowrap;
+  }
+
+  .selfcheck-btn__main svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+  }
+
+  .selfcheck-btn__hint {
+    font-size: 10.5px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+}
+
 .question-stem {
   font-size: 18.5px;
   font-weight: 600;
@@ -595,6 +651,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+.ai-workspace-controls:not(:first-child) {
   padding-top: 12px;
   border-top: 1px dashed var(--apple-border-subtle);
 }
@@ -619,16 +678,23 @@
   cursor: pointer;
 }
 
-/* Navigation / Shortcut Hint / Mobile Thumb Bar */
+/* Navigation / Shortcut Hint / Action Bar */
 .workspace-mobile-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-width: 0;
+  padding: 10px 16px;
+  background: var(--apple-bg-surface);
+  border: 1px solid var(--apple-border-subtle);
+  border-radius: var(--apple-radius-lg);
+  box-shadow: var(--apple-shadow-sm);
 }
 
 .shortcut-hint {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--apple-text-tertiary);
@@ -655,15 +721,11 @@
   }
 
   .workspace-mobile-bar {
-    background: var(--apple-bg-surface);
-    border: 1px solid var(--apple-border-subtle);
-    border-radius: var(--apple-radius-lg);
-    box-shadow: var(--apple-shadow-sm);
     padding: 10px 12px;
   }
 
   .workspace-mobile-bar .btn {
-    flex: 1 1 0;
+    flex: 0 0 auto;
     min-height: 44px;
     justify-content: center;
   }
@@ -672,7 +734,6 @@
 @media (max-width: 767px) {
   .page-wrap--session {
     padding-bottom: calc(28px + env(safe-area-inset-bottom));
-    scroll-padding-bottom: calc(88px + env(safe-area-inset-bottom));
   }
 
   .shortcut-hint {
@@ -684,35 +745,17 @@
   }
 
   .workspace-mobile-bar {
-    position: sticky;
-    bottom: 0;
-    z-index: 30;
-    margin-inline: -16px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-    background: var(--apple-bg-glass);
-    backdrop-filter: var(--apple-glass-blur);
-    -webkit-backdrop-filter: var(--apple-glass-blur);
-    border: 0;
-    border-top: 1px solid var(--apple-border-subtle);
-    border-radius: 0;
-    box-shadow: var(--apple-shadow-sticky);
-  }
-
-  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .workspace-mobile-bar {
-      background: var(--apple-bg-surface);
-    }
+    gap: 6px;
+    padding: 8px 10px;
   }
 
   .workspace-mobile-bar .btn {
     flex: 1 1 0;
     min-width: 0;
     min-height: 44px;
-    padding: 8px 10px;
-    font-size: 13.5px;
+    padding: 8px 6px;
+    gap: 4px;
+    font-size: 13px;
     white-space: nowrap;
     justify-content: center;
   }
@@ -723,12 +766,6 @@
   .page-wrap--session select,
   .short-ai-textarea {
     font-size: 16px;
-  }
-}
-
-@media (max-width: 520px) {
-  .workspace-mobile-bar {
-    margin-inline: -12px;
   }
 }
 
@@ -942,12 +979,16 @@
 
 .short-ai-cost-hint {
   margin: 0;
-  flex: 1 1 240px;
+  flex: 0 0 auto;
   min-width: 0;
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--apple-text-tertiary);
   overflow-wrap: anywhere;
+}
+
+.short-ai-actions .short-ai-cost-hint {
+  flex: 1 1 240px;
 }
 
 .short-ai-banner {
@@ -1068,6 +1109,10 @@
     align-items: stretch;
   }
 
+  .short-ai-actions .short-ai-cost-hint {
+    flex: 0 0 auto;
+  }
+
   .short-ai-actions .btn {
     width: 100%;
     justify-content: center;
@@ -1079,7 +1124,8 @@
   .ai-workspace-controls,
   .ai-explain-drawer,
   .bank-switcher-bar,
-  .short-mode-bar {
+  .short-mode-bar,
+  .answer-analysis-card--empty {
     display: none !important;
   }
 }
