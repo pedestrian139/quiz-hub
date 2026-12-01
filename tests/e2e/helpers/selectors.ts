@@ -139,18 +139,14 @@ export function btnOpenFav(page: Page): Locator {
     .first();
 }
 
-export function btnResetStore(page: Page): Locator {
-  return page
-    .getByTestId('btn-reset-store')
-    .or(page.getByRole('button', { name: /清空记录/ }))
-    .first();
+export async function resetProgress(page: Page): Promise<void> {
+  await page.getByTestId('progress-menu-trigger').click();
+  await page.getByTestId('btn-reset-store').click();
 }
 
-export function btnExportJson(page: Page): Locator {
-  return page
-    .getByTestId('btn-export-json')
-    .or(page.getByRole('button', { name: /导出进度/ }))
-    .first();
+export async function exportProgress(page: Page): Promise<void> {
+  await page.getByTestId('progress-menu-trigger').click();
+  await page.getByTestId('btn-export-json').click();
 }
 
 export function btnImportJson(page: Page): Locator {
@@ -166,10 +162,7 @@ export function inputImportFile(page: Page): Locator {
 
 // Quiz Session
 export function quizExit(page: Page): Locator {
-  return page
-    .getByTestId('quiz-exit')
-    .or(page.getByRole('button', { name: /退出刷题|返回/ }))
-    .first();
+  return page.getByTestId('quiz-exit');
 }
 
 export function quizModeTitle(page: Page): Locator {
@@ -522,6 +515,26 @@ export function btnExportBank(page: Page, id: string): Locator {
 
 export function importBankName(page: Page): Locator {
   return page.getByTestId('import-bank-name');
+}
+
+export function workbenchSidebarToggle(page: Page): Locator {
+  return page.getByTestId('workbench-sidebar-toggle');
+}
+
+export function workbenchSidebar(page: Page): Locator {
+  return page.getByTestId('workbench-sidebar');
+}
+
+export function workbenchSidebarClose(page: Page): Locator {
+  return page.getByTestId('workbench-sidebar-close');
+}
+
+export function workbenchStickyBar(page: Page): Locator {
+  return page.getByTestId('workbench-sticky-bar');
+}
+
+export function aiRewashDirtyHint(page: Page): Locator {
+  return page.getByTestId('ai-rewash-dirty-hint');
 }
 
 // Phase 2 Quiz Workspace & AI Tutor

@@ -108,6 +108,38 @@ export async function assertNoOverlappingControls(
       '[tabindex]:not([tabindex="-1"])',
     ].join(', ');
 
+    const getVisibleClippedRect = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      let left = r.left;
+      let top = r.top;
+      let right = r.right;
+      let bottom = r.bottom;
+      if (right - left < 2 || bottom - top < 2) return null;
+
+      let childPos = window.getComputedStyle(el).position;
+      let cur = el.parentElement;
+      while (cur && cur !== document.documentElement) {
+        if (childPos === 'fixed') break;
+        const cst = window.getComputedStyle(cur);
+        const ox = cst.overflowX;
+        const oy = cst.overflowY;
+        if (ox === 'auto' || ox === 'scroll' || ox === 'hidden' || ox === 'clip') {
+          const cr = cur.getBoundingClientRect();
+          left = Math.max(left, cr.left);
+          right = Math.min(right, cr.right);
+        }
+        if (oy === 'auto' || oy === 'scroll' || oy === 'hidden' || oy === 'clip') {
+          const cr = cur.getBoundingClientRect();
+          top = Math.max(top, cr.top);
+          bottom = Math.min(bottom, cr.bottom);
+        }
+        if (right - left < 2 || bottom - top < 2) return null;
+        childPos = cst.position;
+        cur = cur.parentElement;
+      }
+      return { left, top, right, bottom };
+    };
+
     const isElementVisible = (el: Element): boolean => {
       if (el.closest('[hidden], [aria-hidden="true"]')) return false;
       let cur: Element | null = el;
@@ -119,9 +151,7 @@ export async function assertNoOverlappingControls(
         cur = cur.parentElement;
       }
       if (el.getClientRects().length === 0) return false;
-      const rect = el.getBoundingClientRect();
-      if (rect.width < 2 || rect.height < 2) return false;
-      return true;
+      return getVisibleClippedRect(el) !== null;
     };
 
     const modals = Array.from(
@@ -136,31 +166,51 @@ export async function assertNoOverlappingControls(
       return true;
     });
 
-    const items = rawCandidates.map((el) => {
-      const rect = el.getBoundingClientRect();
-      const tag = el.tagName.toLowerCase();
-      const testId = el.getAttribute('data-testid');
-      const label = (
-        el.getAttribute('aria-label') ||
-        (el as HTMLElement).innerText ||
-        el.textContent ||
-        ''
-      )
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 32);
-      return {
-        el,
-        rect: {
-          left: rect.left,
-          top: rect.top,
-          right: rect.right,
-          bottom: rect.bottom,
-        },
-        desc: `${tag}${testId ? `[data-testid="${testId}"]` : ''}(${label})`,
-      };
-    });
+    const items = rawCandidates
+      .map((el) => {
+        const rect = getVisibleClippedRect(el);
+        if (!rect) return null;
+        const tag = el.tagName.toLowerCase();
+        const testId = el.getAttribute('data-testid');
+        const label = (
+          el.getAttribute('aria-label') ||
+          (el as HTMLElement).innerText ||
+          el.textContent ||
+          ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 32);
 
+        let inFixedOrSticky = false;
+        let fixedDockTop: number | null = null;
+        let cur: Element | null = el;
+        while (cur && cur !== document.documentElement) {
+          const cst = window.getComputedStyle(cur);
+          if (cst.position === 'fixed' || cst.position === 'sticky') {
+            inFixedOrSticky = true;
+            const cRect = cur.getBoundingClientRect();
+            if (
+              cRect.bottom >= window.innerHeight - 4 &&
+              cRect.height < window.innerHeight * 0.35
+            ) {
+              fixedDockTop = cRect.top;
+            }
+          }
+          cur = cur.parentElement;
+        }
+
+        return {
+          el,
+          inFixedOrSticky,
+          fixedDockTop,
+          rect,
+          desc: `${tag}${testId ? `[data-testid="${testId}"]` : ''}(${label})`,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
     const found: string[] = [];
     for (let i = 0; i < items.length; i++) {
       for (let j = i + 1; j < items.length; j++) {
@@ -172,6 +222,19 @@ export async function assertNoOverlappingControls(
         const ixW = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const ixH = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (ixW > tol && ixH > tol) {
+          const dockTop =
+            a.fixedDockTop !== null && !b.inFixedOrSticky
+              ? a.fixedDockTop
+              : b.fixedDockTop !== null && !a.inFixedOrSticky
+                ? b.fixedDockTop
+                : null;
+          if (dockTop !== null) {
+            const flowItem = a.fixedDockTop !== null ? b : a;
+            const flowDocBottom = flowItem.rect.bottom + window.scrollY;
+            if (flowDocBottom - maxScrollY <= dockTop + tol) {
+              continue;
+            }
+          }
           found.push(
             `${a.desc} [${a.rect.left.toFixed(1)},${a.rect.top.toFixed(1)},${a.rect.right.toFixed(1)},${a.rect.bottom.toFixed(1)}] overlaps ${b.desc} [${b.rect.left.toFixed(1)},${b.rect.top.toFixed(1)},${b.rect.right.toFixed(1)},${b.rect.bottom.toFixed(1)}] by ${ixW.toFixed(1)}x${ixH.toFixed(1)}px`,
           );

@@ -16,7 +16,17 @@ import {
   useAiQuestionTutor,
 } from '../components/ApiSettings/AiQuestionTutor';
 import { RichContent } from '../components/RichContent';
-import { useWorkspacePrefs } from '../hooks/useWorkspacePrefs';
+import { usePracticeScope } from '../hooks/practiceScope';
+import { type ShortAnswerMode, useWorkspacePrefs } from '../hooks/useWorkspacePrefs';
+import {
+  isApiConfigReady,
+  loadApiConfig,
+  requestOpenApiSettings,
+  subscribeApiConfig,
+  type ApiConfig,
+} from '../services/apiConfig';
+import { LlmApiError } from '../services/llmClient';
+import { gradeShortAnswer, type SubjectiveGradeFeedback } from '../services/quizAiService';
 import type { QuizActions, ResultSpec, SessionSpec } from './quizTypes';
 
 interface QuizSessionProps {
@@ -93,7 +103,33 @@ export function QuizSession({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetFilter, setSheetFilter] = useState<SheetFilter>('all');
 
-  const { prefs, setAutoExplainOnWrong } = useWorkspacePrefs();
+  const practiceScope = usePracticeScope();
+  const { prefs, setAutoExplainOnWrong, setShortAnswerMode } = useWorkspacePrefs();
+  const [apiConfig, setApiConfig] = useState<ApiConfig>(() => loadApiConfig(practiceScope));
+  const [shortDrafts, setShortDrafts] = useState<Record<string, string>>({});
+  const [shortAiResults, setShortAiResults] = useState<Record<string, SubjectiveGradeFeedback>>({});
+  const [shortAiLoading, setShortAiLoading] = useState(false);
+  const [shortAiError, setShortAiError] = useState<{
+    kind: 'missing-key' | 'api-error';
+    message: string;
+  } | null>(null);
+  const shortAiAbortRef = useRef<AbortController | null>(null);
+  const shortAiInFlightRef = useRef(false);
+  const activeShortQuestionIdRef = useRef<string>('');
+  const shortAiTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    setApiConfig(loadApiConfig(practiceScope));
+    return subscribeApiConfig(setApiConfig, practiceScope);
+  }, [practiceScope]);
+
+  useEffect(() => {
+    if (shortAiError?.kind === 'missing-key' && isApiConfigReady(apiConfig)) {
+      setShortAiError(null);
+    }
+  }, [apiConfig, shortAiError]);
+
+  const isShortAiMode = prefs.shortAnswerMode === 'ai';
 
   const startedAtRef = useRef<number>(Date.now());
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -164,6 +200,124 @@ export function QuizSession({
     },
     [actions, q],
   );
+
+  useEffect(() => {
+    activeShortQuestionIdRef.current = q?.id ?? '';
+    shortAiAbortRef.current?.abort();
+    shortAiAbortRef.current = null;
+    shortAiInFlightRef.current = false;
+    setShortAiLoading(false);
+    setShortAiError(null);
+  }, [q?.id]);
+
+  useEffect(() => {
+    return () => {
+      shortAiAbortRef.current?.abort();
+      shortAiAbortRef.current = null;
+      shortAiInFlightRef.current = false;
+    };
+  }, []);
+
+  const handleSwitchShortMode = useCallback(
+    (mode: ShortAnswerMode) => {
+      if (mode === 'self') {
+        shortAiAbortRef.current?.abort();
+        shortAiAbortRef.current = null;
+        shortAiInFlightRef.current = false;
+        setShortAiLoading(false);
+        setShortAiError(null);
+      }
+      setShortAnswerMode(mode);
+    },
+    [setShortAnswerMode],
+  );
+
+  const handleSubmitShortAi = useCallback(async () => {
+    if (!q || shortAiLoading || shortAiInFlightRef.current) return;
+    const draftText = (shortDrafts[q.id] ?? '').trim();
+    if (!draftText) return;
+
+    const latestConfig = loadApiConfig(practiceScope);
+    setApiConfig(latestConfig);
+    if (!isApiConfigReady(latestConfig)) {
+      setShortAiError({
+        kind: 'missing-key',
+        message: '尚未配置大模型 API Key 或模型名称，请先完成 API 配置，或切回免费的三级自评模式。',
+      });
+      return;
+    }
+
+    shortAiAbortRef.current?.abort();
+    const controller = new AbortController();
+    shortAiAbortRef.current = controller;
+    shortAiInFlightRef.current = true;
+
+    const targetQuestion = q;
+    const targetQuestionId = targetQuestion.id;
+    const targetExplain =
+      (targetQuestion.explain ?? '').trim() || (targetQuestion.explanation ?? '').trim();
+
+    setShortAiLoading(true);
+    setShortAiError(null);
+
+    try {
+      const { feedback } = await gradeShortAnswer(
+        {
+          stem: targetQuestion.stem,
+          answer: targetQuestion.answer,
+          explain: targetExplain || undefined,
+          keyPoints: targetQuestion.keyPoints,
+          userAnswer: draftText,
+          type: targetQuestion.type,
+          chapter: targetQuestion.chapter,
+        },
+        { signal: controller.signal, practiceScope },
+      );
+
+      if (controller.signal.aborted || activeShortQuestionIdRef.current !== targetQuestionId) {
+        return;
+      }
+
+      setShortAiResults((prev) => ({ ...prev, [targetQuestionId]: feedback }));
+      handleSelfCheck(feedback.suggestedLevel);
+    } catch (err) {
+      if (controller.signal.aborted || activeShortQuestionIdRef.current !== targetQuestionId) {
+        return;
+      }
+      if (err instanceof LlmApiError && err.code === 'ABORTED') return;
+      if (err instanceof LlmApiError && (err.code === 'NOT_CONFIGURED' || err.code === 'INVALID_URL')) {
+        setShortAiError({ kind: 'missing-key', message: err.userMessage });
+      } else {
+        setShortAiError({
+          kind: 'api-error',
+          message:
+            err instanceof LlmApiError ? err.userMessage : 'AI 批改失败，请稍后重试或切回三级自评。',
+        });
+      }
+    } finally {
+      if (shortAiAbortRef.current === controller) {
+        shortAiAbortRef.current = null;
+        shortAiInFlightRef.current = false;
+      }
+      if (!controller.signal.aborted && activeShortQuestionIdRef.current === targetQuestionId) {
+        setShortAiLoading(false);
+      }
+    }
+  }, [handleSelfCheck, practiceScope, q, shortAiLoading, shortDrafts]);
+
+  const handleRetryShortAi = useCallback(() => {
+    if (!q) return;
+    setShortAiResults((prev) => {
+      if (!Object.prototype.hasOwnProperty.call(prev, q.id)) return prev;
+      const next = { ...prev };
+      delete next[q.id];
+      return next;
+    });
+    setShortAiError(null);
+    window.requestAnimationFrame(() => {
+      shortAiTextareaRef.current?.focus();
+    });
+  }, [q]);
 
   const tutor = useAiQuestionTutor({
     question: q ?? FALLBACK_QUESTION,
@@ -255,12 +409,25 @@ export function QuizSession({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (!q) return;
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || e.keyCode === 229) {
+        return;
+      }
+      if (
+        document.querySelector(
+          '[role="dialog"][aria-modal="true"], dialog[open], .api-modal-backdrop, .auth-modal-backdrop, .qi-modal-backdrop, .wb-modal-backdrop',
+        )
+      ) {
+        return;
+      }
 
       const target = e.target as HTMLElement | null;
       const hasClosest = Boolean(target && typeof target.closest === 'function');
-      if (hasClosest && target!.closest('input, textarea, select, [contenteditable="true"]')) {
+      if (
+        hasClosest &&
+        target!.closest(
+          'input, textarea, select, [role="textbox"], [contenteditable="true"], [contenteditable]:not([contenteditable="false"])',
+        )
+      ) {
         return;
       }
 
@@ -270,7 +437,21 @@ export function QuizSession({
             'button, a[href], summary, [role="button"], [role="link"], [role="tab"]',
           ),
       );
-      if ((e.key === 'Enter' || e.key === ' ' || e.code === 'Space') && onInteractive) {
+      const isFocusedMultiOption = Boolean(
+        hasClosest && q.type === 'multi' && !isGraded && target!.closest('.option-btn--multi'),
+      );
+      const isFocusedActiveSelfCheck = Boolean(
+        hasClosest &&
+          isGraded &&
+          !isObjectiveQuestion(q.type) &&
+          target!.closest('.selfcheck-btn.is-active'),
+      );
+      if (
+        e.key === 'Enter' &&
+        onInteractive &&
+        !isFocusedMultiOption &&
+        !isFocusedActiveSelfCheck
+      ) {
         return;
       }
 
@@ -287,9 +468,9 @@ export function QuizSession({
 
       if ((q.type === 'choice' || q.type === 'multi') && !isGraded) {
         let optIdx = -1;
-        if (e.key >= '1' && e.key <= '9') {
+        if (e.key >= '1' && e.key <= '4') {
           optIdx = Number(e.key) - 1;
-        } else if (/^[a-iA-I]$/.test(e.key)) {
+        } else if (/^[a-dA-D]$/.test(e.key)) {
           optIdx = e.key.toLowerCase().charCodeAt(0) - 97;
         }
         const optCount = q.options?.length ?? 0;
@@ -300,27 +481,51 @@ export function QuizSession({
           } else {
             handleMultiToggle(optIdx);
           }
+          return;
         }
-        return;
       }
 
       if (q.type === 'tf' && !isGraded) {
-        if (e.key === 't' || e.key === 'T') {
+        if (e.key === '1') {
           e.preventDefault();
           handleTfPick(true);
-        } else if (e.key === 'f' || e.key === 'F') {
+          return;
+        }
+        if (e.key === '0') {
           e.preventDefault();
           handleTfPick(false);
+          return;
         }
-        return;
       }
 
-      if (
-        (q.type === 'short' || q.type === 'analysis') &&
-        (e.key === ' ' || e.code === 'Space')
-      ) {
-        e.preventDefault();
-        handleReveal();
+      if (e.key === 'Enter') {
+        if (q.type === 'multi') {
+          if (!isGraded) {
+            e.preventDefault();
+            if ((multiDrafts[q.id]?.length ?? 0) > 0) {
+              handleSubmitMulti();
+            }
+            return;
+          }
+          e.preventDefault();
+          handleNext();
+          return;
+        }
+
+        if (q.type === 'choice' || q.type === 'tf') {
+          if (isGraded) {
+            e.preventDefault();
+            handleNext();
+          }
+          return;
+        }
+
+        if (q.type === 'short' || q.type === 'analysis') {
+          if (isGraded && (!isShortAiMode || (!shortAiLoading && Boolean(shortAiResults[q.id])))) {
+            e.preventDefault();
+            handleNext();
+          }
+        }
       }
     };
 
@@ -331,10 +536,14 @@ export function QuizSession({
     handleMultiToggle,
     handleNext,
     handlePrev,
-    handleReveal,
+    handleSubmitMulti,
     handleTfPick,
     isGraded,
+    isShortAiMode,
+    multiDrafts,
     q,
+    shortAiLoading,
+    shortAiResults,
   ]);
 
   const answeredCount = useMemo(() => Object.keys(sessionAnswers).length, [sessionAnswers]);
@@ -398,6 +607,9 @@ export function QuizSession({
   const sourceTagText = `${originLabel}${q.source?.ref ? ` · ${q.source.ref}` : ''}`;
   const progressPct = total > 0 ? Math.round(((safeIndex + 1) / total) * 100) : 100;
   const baseExplainText = (q.explain ?? '').trim() || (q.explanation ?? '').trim();
+  const hasAnswerAnalysisContent = isObjectiveQuestion(q.type)
+    ? isGraded && Boolean(currentRecord)
+    : isRevealed || (isShortAiMode && Boolean(shortAiResults[q.id]));
 
   const selectedMulti =
     q.type === 'multi'
@@ -643,7 +855,7 @@ export function QuizSession({
                       </span>
                       <span>{val ? '正确' : '错误'}</span>
                       <kbd className="tf-btn__kbd" aria-hidden="true">
-                        {val ? 'T' : 'F'}
+                        {val ? '1' : '0'}
                       </kbd>
                     </button>
                   );
@@ -651,6 +863,223 @@ export function QuizSession({
               </div>
             )}
 
+            {!isObjectiveQuestion(q.type) && (
+              <div className="subjective-block">
+                <div className="short-mode-bar" role="group" aria-label="简答题作答模式">
+                  <button
+                    type="button"
+                    data-testid="short-mode-self"
+                    aria-pressed={!isShortAiMode ? 'true' : 'false'}
+                    className={`short-mode-btn${!isShortAiMode ? ' is-active' : ''}`}
+                    onClick={() => handleSwitchShortMode('self')}
+                  >
+                    三级自评（默认）
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="short-mode-ai"
+                    aria-pressed={isShortAiMode ? 'true' : 'false'}
+                    className={`short-mode-btn${isShortAiMode ? ' is-active' : ''}`}
+                    onClick={() => handleSwitchShortMode('ai')}
+                  >
+                    AI 批改（消耗 API）
+                  </button>
+                </div>
+
+                {isShortAiMode && !shortAiResults[q.id] && (
+                  <div className="short-ai-panel">
+                    <textarea
+                      ref={shortAiTextareaRef}
+                      data-testid="short-ai-textarea"
+                      className="short-ai-textarea"
+                      rows={4}
+                      disabled={shortAiLoading}
+                      placeholder="请输入你的简答题作答内容，点击「提交 AI 批改」后将对照参考答案给出评分与点评..."
+                      value={shortDrafts[q.id] ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setShortDrafts((prev) => ({ ...prev, [q.id]: val }));
+                      }}
+                    />
+
+                    <div className="short-ai-actions">
+                      <p data-testid="short-ai-cost-hint" className="short-ai-cost-hint">
+                        AI 批改模式 · 点击提交后将调用当前 API 并消耗少量 Token，可随时切回免费三级自评
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="short-ai-submit"
+                        className="btn btn--primary"
+                        disabled={shortAiLoading || !(shortDrafts[q.id] ?? '').trim()}
+                        onClick={() => void handleSubmitShortAi()}
+                      >
+                        {shortAiLoading ? 'AI 批改中...' : '提交 AI 批改'}
+                      </button>
+                    </div>
+
+                    {shortAiError?.kind === 'missing-key' && (
+                      <div
+                        data-testid="short-ai-missing-key"
+                        className="short-ai-banner short-ai-banner--warn"
+                        role="alert"
+                      >
+                        <div className="short-ai-banner__msg">{shortAiError.message}</div>
+                        <div className="short-ai-banner__actions">
+                          <button
+                            type="button"
+                            data-testid="short-ai-open-settings"
+                            className="btn btn--primary btn--sm"
+                            onClick={requestOpenApiSettings}
+                          >
+                            打开 API 配置
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="short-ai-switch-self"
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => handleSwitchShortMode('self')}
+                          >
+                            切回三级自评
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {shortAiError?.kind === 'api-error' && (
+                      <div
+                        data-testid="short-ai-error"
+                        className="short-ai-banner short-ai-banner--bad"
+                        role="alert"
+                      >
+                        <div className="short-ai-banner__msg">{shortAiError.message}</div>
+                        <div className="short-ai-banner__actions">
+                          <button
+                            type="button"
+                            data-testid="short-ai-switch-self"
+                            className="btn btn--ghost btn--sm"
+                            onClick={() => handleSwitchShortMode('self')}
+                          >
+                            切回三级自评
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {!isShortAiMode && !isRevealed && (
+                  <div className="reveal-box">
+                    <p className="reveal-box__tip">
+                      建议先在脑海或草稿中梳理核心采分关键词，再展开标准参考答案对照自评。
+                    </p>
+                    <button
+                      type="button"
+                      data-testid="btn-reveal-answer"
+                      className="btn btn--primary"
+                      onClick={handleReveal}
+                    >
+                      <Icon name="sparkles" size={16} />
+                      显示参考答案
+                    </button>
+                  </div>
+                )}
+
+                {isRevealed && (
+                  <div className="selfcheck-panel" role="group" aria-label="主观题掌握程度自评">
+                    <div className="selfcheck-panel__title">
+                      请自评掌握程度（选“有点模糊”或“不会”将自动加入错题本）：
+                    </div>
+                    <div className="selfcheck-grid">
+                      {MASTERY_OPTIONS.map((item) => {
+                        const active = currentMastery === item.level;
+                        return (
+                          <button
+                            key={item.level}
+                            type="button"
+                            data-testid={`selfcheck-${item.level}`}
+                            aria-pressed={active ? 'true' : 'false'}
+                            className={`selfcheck-btn selfcheck-btn--${item.tone}${active ? ' is-active' : ''}`}
+                            onClick={() => handleSelfCheckWithAutoExplain(item.level)}
+                          >
+                            <span className="selfcheck-btn__main">
+                              <Icon name={item.icon} size={17} />
+                              <span>{item.label}</span>
+                            </span>
+                            <span className="selfcheck-btn__hint" aria-hidden="true">
+                              {item.hint}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </article>
+
+          <div data-testid="workspace-mobile-bar" className="session-nav-bar workspace-mobile-bar">
+            <button
+              type="button"
+              data-testid="btn-prev"
+              className="btn btn--ghost"
+              disabled={safeIndex === 0}
+              onClick={handlePrev}
+            >
+              <Icon name="arrowLeft" size={16} />
+              上一题
+            </button>
+
+            <span className="shortcut-hint">
+              <kbd>←</kbd> / <kbd>→</kbd> 切题 · <kbd>1–4</kbd> / <kbd>A–D</kbd> 选项 ·{' '}
+              <kbd>1</kbd> / <kbd>0</kbd> 判断 · <kbd>Enter</kbd> 提交 / 下一题
+            </span>
+
+            {((q.type === 'multi' && !isGraded) ||
+              (!isObjectiveQuestion(q.type) && isShortAiMode && !shortAiResults[q.id])) && (
+              <button
+                type="button"
+                data-testid="mobile-btn-submit"
+                className="btn btn--primary mobile-only-bar-btn"
+                disabled={
+                  q.type === 'multi'
+                    ? selectedMulti.length === 0
+                    : shortAiLoading || !(shortDrafts[q.id] ?? '').trim()
+                }
+                onClick={
+                  q.type === 'multi' ? handleSubmitMulti : () => void handleSubmitShortAi()
+                }
+              >
+                {!isObjectiveQuestion(q.type) && shortAiLoading ? '批改中' : '提交'}
+              </button>
+            )}
+
+            <button
+              type="button"
+              data-testid="btn-next"
+              className="btn btn--primary"
+              onClick={handleNext}
+            >
+              {isLast ? '看结果' : '下一题'}
+              <Icon name="arrowRight" size={16} />
+            </button>
+
+            {!isLast && (
+              <button
+                type="button"
+                data-testid="btn-finish"
+                className="btn btn--ghost mobile-only-bar-btn"
+                onClick={() => finishSession(sessionAnswers, sessionMastery)}
+              >
+                交卷
+              </button>
+            )}
+          </div>
+
+          <section
+            className={`question-card answer-analysis-card${hasAnswerAnalysisContent ? '' : ' answer-analysis-card--empty'}`}
+            aria-label="答案解析与 AI 助教"
+          >
             {isObjectiveQuestion(q.type) && isGraded && currentRecord && (
               <div
                 data-testid="quiz-feedback"
@@ -677,7 +1106,7 @@ export function QuizSession({
                   <RichContent
                     content={
                       baseExplainText ||
-                      '暂无文字解析，可点击下方「✨ AI 深度解析」获取详细思路与逐项排错。'
+                      '暂无文字解析，可点击下方「AI 深度解析」获取详细思路与逐项排错。'
                     }
                   />
                 </div>
@@ -685,83 +1114,114 @@ export function QuizSession({
               </div>
             )}
 
-            {!isObjectiveQuestion(q.type) && (
-              <div className="subjective-block">
-                {!isRevealed ? (
-                  <div className="reveal-box">
-                    <p className="reveal-box__tip">
-                      建议先在脑海或草稿中梳理核心采分关键词，再展开标准参考答案对照自评。
-                    </p>
+            {!isObjectiveQuestion(q.type) && isShortAiMode && shortAiResults[q.id] && (
+              <div className="short-ai-panel">
+                <div data-testid="short-ai-result" className="short-ai-result">
+                  <div className="short-ai-result__head">
+                    <div className="short-ai-result__score-group">
+                      <span
+                        className={`ai-grade-score ${
+                          shortAiResults[q.id]!.score >= 80
+                            ? 'ai-grade-score--ok'
+                            : shortAiResults[q.id]!.score >= 50
+                              ? 'ai-grade-score--warn'
+                              : 'ai-grade-score--bad'
+                        }`}
+                      >
+                        {shortAiResults[q.id]!.score} / 100
+                      </span>
+                      <span className="short-ai-result__level-badge">
+                        建议掌握度：
+                        {shortAiResults[q.id]!.suggestedLevel === 2
+                          ? '完全会'
+                          : shortAiResults[q.id]!.suggestedLevel === 1
+                            ? '有点模糊'
+                            : '不会'}
+                      </span>
+                    </div>
                     <button
                       type="button"
-                      data-testid="btn-reveal-answer"
-                      className="btn btn--primary"
-                      onClick={handleReveal}
+                      data-testid="short-ai-retry"
+                      className="btn btn--ghost btn--sm"
+                      onClick={handleRetryShortAi}
                     >
-                      <Icon name="sparkles" size={16} />
-                      显示参考答案
+                      重新作答
                     </button>
                   </div>
-                ) : (
-                  <>
-                    <div data-testid="q-ref-answer" className="ref-answer-card">
-                      <div className="ref-answer-card__section">
-                        <div className="ref-answer-card__label">标准参考答案</div>
-                        <div className="ref-answer-card__text">
-                          <RichContent content={formatAnswerText(q)} />
-                        </div>
-                      </div>
 
-                      {Array.isArray(q.keyPoints) && q.keyPoints.length > 0 && (
-                        <div className="ref-answer-card__section">
-                          <div className="ref-answer-card__label">核心采分要点</div>
-                          <ul className="ref-answer-card__kp">
-                            {q.keyPoints.map((kp, i) => (
-                              <li key={i}>
-                                <RichContent inline content={kp} />
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
+                  {(shortDrafts[q.id] ?? '').trim() && (
+                    <div className="short-ai-result__draft">
+                      <span className="short-ai-result__draft-label">我的作答：</span>
+                      <span>{shortDrafts[q.id]}</span>
+                    </div>
+                  )}
 
-                      {baseExplainText && (
-                        <div className="ref-answer-card__explain">
-                          <strong>解析与考点溯源：</strong>
-                          <RichContent content={baseExplainText} />
-                        </div>
+                  <div className="short-ai-result__comment">
+                    <strong>简明点评：</strong>
+                    <span>{shortAiResults[q.id]!.comment}</span>
+                  </div>
+
+                  <div className="ai-grade-cols">
+                    <div className="ai-grade-box ai-grade-box--ok">
+                      <div className="ai-grade-box__label">命中要点</div>
+                      {shortAiResults[q.id]!.matchedPoints.length > 0 ? (
+                        <ul>
+                          {shortAiResults[q.id]!.matchedPoints.map((pt, i) => (
+                            <li key={i}>{pt}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div>暂未命中明确采分要点</div>
                       )}
                     </div>
-
-                    <div className="selfcheck-panel" role="group" aria-label="主观题掌握程度自评">
-                      <div className="selfcheck-panel__title">
-                        请自评掌握程度（选“有点模糊”或“不会”将自动加入错题本）：
-                      </div>
-                      <div className="selfcheck-grid">
-                        {MASTERY_OPTIONS.map((item) => {
-                          const active = currentMastery === item.level;
-                          return (
-                            <button
-                              key={item.level}
-                              type="button"
-                              data-testid={`selfcheck-${item.level}`}
-                              aria-pressed={active ? 'true' : 'false'}
-                              className={`selfcheck-btn selfcheck-btn--${item.tone}${active ? ' is-active' : ''}`}
-                              onClick={() => handleSelfCheckWithAutoExplain(item.level)}
-                            >
-                              <span className="selfcheck-btn__main">
-                                <Icon name={item.icon} size={17} />
-                                <span>{item.label}</span>
-                              </span>
-                              <span className="selfcheck-btn__hint" aria-hidden="true">
-                                {item.hint}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
+                    <div className="ai-grade-box ai-grade-box--warn">
+                      <div className="ai-grade-box__label">遗漏要点</div>
+                      {shortAiResults[q.id]!.missingPoints.length > 0 ? (
+                        <ul>
+                          {shortAiResults[q.id]!.missingPoints.map((pt, i) => (
+                            <li key={i}>{pt}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div>核心要点已覆盖完整！</div>
+                      )}
                     </div>
-                  </>
+                  </div>
+                </div>
+
+                <p data-testid="short-ai-cost-hint" className="short-ai-cost-hint">
+                  AI 批改模式 · 点击提交后将调用当前 API 并消耗少量 Token，可随时切回免费三级自评
+                </p>
+              </div>
+            )}
+
+            {!isObjectiveQuestion(q.type) && isRevealed && (
+              <div data-testid="q-ref-answer" className="ref-answer-card">
+                <div className="ref-answer-card__section">
+                  <div className="ref-answer-card__label">标准参考答案</div>
+                  <div className="ref-answer-card__text">
+                    <RichContent content={formatAnswerText(q)} />
+                  </div>
+                </div>
+
+                {Array.isArray(q.keyPoints) && q.keyPoints.length > 0 && (
+                  <div className="ref-answer-card__section">
+                    <div className="ref-answer-card__label">核心采分要点</div>
+                    <ul className="ref-answer-card__kp">
+                      {q.keyPoints.map((kp, i) => (
+                        <li key={i}>
+                          <RichContent inline content={kp} />
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {baseExplainText && (
+                  <div className="ref-answer-card__explain">
+                    <strong>解析与考点溯源：</strong>
+                    <RichContent content={baseExplainText} />
+                  </div>
                 )}
               </div>
             )}
@@ -784,39 +1244,12 @@ export function QuizSession({
                 onClick={() => void tutor.runExplain(false)}
               >
                 <Icon name="sparkles" size={14} />
-                <span>✨ AI 深度解析</span>
+                <span>AI 深度解析</span>
               </button>
             </div>
 
             <AiTutorInlinePanel tutor={tutor} />
-          </article>
-
-          <div data-testid="workspace-mobile-bar" className="session-nav-bar workspace-mobile-bar">
-            <button
-              type="button"
-              data-testid="btn-prev"
-              className="btn btn--ghost"
-              disabled={safeIndex === 0}
-              onClick={handlePrev}
-            >
-              <Icon name="arrowLeft" size={16} />
-              上一题
-            </button>
-
-            <span className="shortcut-hint">
-              快捷键：<kbd>←</kbd> / <kbd>→</kbd> 切题 · <kbd>1–4</kbd> / <kbd>A–D</kbd> 选项 · <kbd>T</kbd>/<kbd>F</kbd> 判断 · <kbd>Space</kbd> 看答案
-            </span>
-
-            <button
-              type="button"
-              data-testid="btn-next"
-              className="btn btn--primary"
-              onClick={handleNext}
-            >
-              {isLast ? '看结果' : '下一题'}
-              <Icon name="arrowRight" size={16} />
-            </button>
-          </div>
+          </section>
 
           {sheetOpen && (
             <section

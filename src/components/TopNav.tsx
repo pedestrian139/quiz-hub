@@ -1,7 +1,7 @@
 import type { Route } from '../router/useHashRoute';
 import { ROUTE_HASH } from '../router/useHashRoute';
-import { Icon, type IconName } from './Icons';
-import { useTheme } from './useTheme';
+import { Icon, type IconName } from './ui/Icons';
+import { useTheme, type ThemePreference } from '../hooks/useTheme';
 import { ApiSettingsButton } from './ApiSettings';
 
 interface NavItem {
@@ -23,26 +23,48 @@ interface TopNavProps {
   wrongCount: number;
   favCount: number;
   onNavClick: (route: Route) => void;
+  onBack: () => void;
+  searchOpen: boolean;
+  onOpenSearch: () => void;
 }
 
-export function TopNav({ route, wrongCount, favCount, onNavClick }: TopNavProps) {
-  const { theme, toggleTheme } = useTheme();
-  const isDark = theme === 'dark';
+const THEME_OPTIONS: Array<{
+  value: ThemePreference;
+  label: string;
+  icon: IconName;
+}> = [
+  { value: 'system', label: '跟随系统主题', icon: 'monitor' },
+  { value: 'light', label: '浅色主题', icon: 'sun' },
+  { value: 'dark', label: '深色主题', icon: 'moon' },
+];
+
+export function TopNav({ route, wrongCount, favCount, onNavClick, onBack, searchOpen, onOpenSearch }: TopNavProps) {
+  const { theme, setTheme } = useTheme();
+  const showBack = route !== 'hub';
+  const searchShortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl+K';
 
   const badgeFor = (r: Route): number =>
     r === 'wrong' ? wrongCount : r === 'fav' ? favCount : 0;
 
   return (
     <header className="site-header">
-      <div className="site-header__inner">
-        <div className="brand">
-          <span className="brand__logo" aria-hidden="true">
-            QH
-          </span>
-          <span className="brand__text">
-            <span className="brand__title">QuizHub</span>
-            <span className="brand__sub">AI 智能刷题工作台</span>
-          </span>
+      <div className={`site-header__inner site-header__inner--search${showBack ? ' site-header__inner--back' : ''}`}>
+        <div className="site-header__start">
+          {showBack && (
+            <button type="button" className="topnav-back" data-testid="topnav-back-btn" aria-label="返回上一页" onClick={onBack}>
+              <Icon name="chevronLeft" size={18} />
+              <span>返回</span>
+            </button>
+          )}
+          <div className="brand">
+            <span className="brand__logo" aria-hidden="true">
+              QH
+            </span>
+            <span className="brand__text">
+              <span className="brand__title">QuizHub</span>
+              <span className="brand__sub">AI 智能刷题工作台</span>
+            </span>
+          </div>
         </div>
 
         <nav className="site-nav" aria-label="主导航">
@@ -56,7 +78,12 @@ export function TopNav({ route, wrongCount, favCount, onNavClick }: TopNavProps)
                 data-testid={`nav-${item.route}`}
                 className={`site-nav__link${active ? ' is-active' : ''}`}
                 aria-current={active ? 'page' : undefined}
-                onClick={() => onNavClick(item.route)}
+                aria-label={item.label}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  onNavClick(item.route);
+                }}
               >
                 <span className="site-nav__icon" aria-hidden="true">
                   <Icon name={item.icon} size={16} />
@@ -72,24 +99,50 @@ export function TopNav({ route, wrongCount, favCount, onNavClick }: TopNavProps)
           })}
         </nav>
 
-        <ApiSettingsButton />
+        <div className="site-header__tools">
+          <button
+            type="button"
+            data-testid="global-search-trigger"
+            className="spotlight-trigger"
+            aria-label="搜索题目"
+            aria-keyshortcuts="Meta+K Control+K"
+            aria-haspopup="dialog"
+            aria-expanded={searchOpen}
+            aria-controls={searchOpen ? 'spotlight-search' : undefined}
+            onClick={onOpenSearch}
+          >
+            <Icon name="search" size={17} />
+            <span className="spotlight-trigger__label">搜索题目…</span>
+            <kbd aria-hidden="true">{searchShortcut}</kbd>
+          </button>
 
-        <button
-          type="button"
-          data-testid="theme-toggle"
-          className="theme-toggle"
-          aria-label={isDark ? '切换为浅色主题' : '切换为深色主题'}
-          aria-pressed={isDark ? 'true' : 'false'}
-          title={isDark ? '浅色主题' : '深色主题'}
-          onClick={toggleTheme}
-        >
-          <span className="theme-toggle__icon theme-toggle__icon--sun" aria-hidden="true">
-            <Icon name="sun" size={17} />
-          </span>
-          <span className="theme-toggle__icon theme-toggle__icon--moon" aria-hidden="true">
-            <Icon name="moon" size={17} />
-          </span>
-        </button>
+          <ApiSettingsButton />
+
+          <div
+            className="theme-toggle theme-switcher"
+            role="group"
+            aria-label="主题模式切换"
+            data-testid="theme-toggle"
+          >
+            {THEME_OPTIONS.map((opt) => {
+              const active = theme === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  data-testid={`theme-option-${opt.value}`}
+                  className={`theme-switcher__btn${active ? ' is-active' : ''}`}
+                  aria-label={opt.label}
+                  aria-pressed={active ? 'true' : 'false'}
+                  title={opt.label}
+                  onClick={() => setTheme(opt.value)}
+                >
+                  <Icon name={opt.icon} size={15} strokeWidth={1.75} />
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </header>
   );
