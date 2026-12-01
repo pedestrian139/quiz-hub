@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { HomeStats, QuestionOrigin, QuestionType, UserStore } from '../types/quiz';
 import { getOriginLabel } from '../core/questionUtils';
+import { dedupeBanksById } from '../core/bankDedup';
+import { BUILTIN_GUIDE_BANK_ID } from '../utils/quizImportTypes';
 import { buildQueue, computeModeStats } from '../core/quizEngine';
 import { exportStoreJson, importStoreJson } from '../core/storage';
 import type { BankViewModel } from '../utils/bankCatalog';
@@ -123,6 +125,14 @@ export function QuizHome({
   }
 
   const { bank, questions, chapters, allChapterIds, counts } = viewModel;
+  const uniqueBanks = useMemo(() => dedupeBanksById(banks), [banks]);
+  const safeActiveBankId = useMemo(
+    () =>
+      uniqueBanks.some((b) => b.id === activeBankId)
+        ? activeBankId
+        : uniqueBanks[0]?.id ?? BUILTIN_GUIDE_BANK_ID,
+    [activeBankId, uniqueBanks],
+  );
   const selectedChapterSet = useMemo(() => new Set(filters.chapters), [filters.chapters]);
   const allChaptersSelected =
     chapters.length > 0 && filters.chapters.length === chapters.length;
@@ -277,10 +287,10 @@ export function QuizHome({
               data-testid="bank-switcher"
               aria-label="切换当前题库"
               className="bank-switcher__select"
-              value={activeBankId}
+              value={safeActiveBankId}
               onChange={(e) => onSwitchBank(e.target.value)}
             >
-              {banks.map((b) => (
+              {uniqueBanks.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}（{b.data.questions.length} 题）
                 </option>
