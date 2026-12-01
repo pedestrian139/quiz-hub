@@ -23,6 +23,7 @@ interface TopNavProps {
   wrongCount: number;
   favCount: number;
   onNavClick: (route: Route) => void;
+  onBack: () => void;
   searchOpen: boolean;
   onOpenSearch: () => void;
 }
@@ -37,8 +38,9 @@ const THEME_OPTIONS: Array<{
   { value: 'dark', label: '深色主题', icon: 'moon' },
 ];
 
-export function TopNav({ route, wrongCount, favCount, onNavClick, searchOpen, onOpenSearch }: TopNavProps) {
+export function TopNav({ route, wrongCount, favCount, onNavClick, onBack, searchOpen, onOpenSearch }: TopNavProps) {
   const { theme, setTheme } = useTheme();
+  const showBack = route !== 'hub';
   const searchShortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl+K';
 
   const badgeFor = (r: Route): number =>
@@ -46,15 +48,23 @@ export function TopNav({ route, wrongCount, favCount, onNavClick, searchOpen, on
 
   return (
     <header className="site-header">
-      <div className="site-header__inner site-header__inner--search">
-        <div className="brand">
-          <span className="brand__logo" aria-hidden="true">
-            QH
-          </span>
-          <span className="brand__text">
-            <span className="brand__title">QuizHub</span>
-            <span className="brand__sub">AI 智能刷题工作台</span>
-          </span>
+      <div className={`site-header__inner site-header__inner--search${showBack ? ' site-header__inner--back' : ''}`}>
+        <div className="site-header__start">
+          {showBack && (
+            <button type="button" className="topnav-back" data-testid="topnav-back-btn" aria-label="返回上一页" onClick={onBack}>
+              <Icon name="chevronLeft" size={18} />
+              <span>返回</span>
+            </button>
+          )}
+          <div className="brand">
+            <span className="brand__logo" aria-hidden="true">
+              QH
+            </span>
+            <span className="brand__text">
+              <span className="brand__title">QuizHub</span>
+              <span className="brand__sub">AI 智能刷题工作台</span>
+            </span>
+          </div>
         </div>
 
         <nav className="site-nav" aria-label="主导航">
@@ -68,7 +78,12 @@ export function TopNav({ route, wrongCount, favCount, onNavClick, searchOpen, on
                 data-testid={`nav-${item.route}`}
                 className={`site-nav__link${active ? ' is-active' : ''}`}
                 aria-current={active ? 'page' : undefined}
-                onClick={() => onNavClick(item.route)}
+                aria-label={item.label}
+                onClick={(event) => {
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  onNavClick(item.route);
+                }}
               >
                 <span className="site-nav__icon" aria-hidden="true">
                   <Icon name={item.icon} size={16} />

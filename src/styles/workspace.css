@@ -4,6 +4,44 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
 
+.site-header__start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.site-header__inner--back .brand__sub {
+  display: none;
+}
+
+.topnav-back {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 38px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--apple-radius-pill);
+  background: none;
+  color: var(--apple-accent-text);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: background 140ms ease;
+}
+
+.topnav-back:hover {
+  background: var(--apple-bg-hover);
+}
+
+.topnav-back:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--apple-focus-ring);
+}
+
 .site-header__tools {
   display: flex;
   align-items: center;
@@ -15,13 +53,24 @@
   white-space: nowrap;
 }
 
+@media (min-width: 1091px) {
+  .site-header__inner--back .site-nav {
+    flex-wrap: nowrap;
+    gap: 3px;
+  }
+
+  .site-header__inner--back .site-nav__link {
+    padding-inline: 6px;
+  }
+}
+
 @media (max-width: 1090px) {
   .site-header > .site-header__inner.site-header__inner--search {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: 'brand tools' 'nav nav';
   }
 
-  .site-header__inner--search .brand {
+  .site-header__start {
     grid-area: brand;
   }
 
@@ -33,6 +82,50 @@
 
   .site-header__tools {
     grid-area: tools;
+  }
+}
+
+@media (max-width: 767px) {
+  .site-header > .site-header__inner.site-header__inner--back {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'brand nav tools';
+    gap: 4px;
+    padding-inline: 8px;
+  }
+
+  .site-header__inner--back .brand,
+  .site-header__inner--back .site-nav__label,
+  .site-header__inner--back .spotlight-trigger__label,
+  .site-header__inner--back .spotlight-trigger kbd,
+  .site-header__inner--back .api-nav-btn > span:last-child {
+    display: none;
+  }
+
+  .site-header__inner--back .site-nav {
+    gap: 0;
+  }
+
+  .site-header__inner--back .site-nav__link {
+    min-width: 0;
+    padding-inline: 0;
+  }
+
+  .site-header__inner--back .site-nav__icon {
+    display: inline-flex;
+  }
+
+  .site-header__inner--back .site-header__tools {
+    gap: 3px;
+  }
+
+  .site-header__inner--back .spotlight-trigger,
+  .site-header__inner--back .api-nav-btn {
+    min-width: 36px;
+    padding-inline: 3px;
+  }
+
+  .site-header__inner--back .theme-switcher__btn {
+    width: 24px;
   }
 }
 

@@ -256,7 +256,7 @@ describe('useTheme & ThemeProvider', () => {
     act(() => {
       root!.render(
         <ThemeProvider>
-          <TopNav route="hub" wrongCount={0} favCount={0} onNavClick={() => {}} searchOpen={false} onOpenSearch={() => {}} />
+          <TopNav route="hub" wrongCount={0} favCount={0} onNavClick={() => {}} onBack={() => {}} searchOpen={false} onOpenSearch={() => {}} />
         </ThemeProvider>,
       );
     });
@@ -292,6 +292,27 @@ describe('useTheme & ThemeProvider', () => {
     });
     expect(btnSystem?.getAttribute('aria-pressed')).toBe('true');
     expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
+  });
+
+  it('renders the back button only off the hub and calls the supplied action', () => {
+    installMatchMediaMock(false);
+    const onBack = vi.fn();
+    root = createRoot(container);
+    const renderNav = (route: 'hub' | 'notes') => {
+      act(() => root!.render(
+        <ThemeProvider>
+          <TopNav route={route} wrongCount={0} favCount={0} onNavClick={() => {}} onBack={onBack} searchOpen={false} onOpenSearch={() => {}} />
+        </ThemeProvider>,
+      ));
+    };
+    renderNav('hub');
+    expect(container.querySelector('[data-testid="topnav-back-btn"]')).toBeNull();
+
+    renderNav('notes');
+    const back = container.querySelector<HTMLButtonElement>('[data-testid="topnav-back-btn"]');
+    expect(back?.getAttribute('aria-label')).toBe('返回上一页');
+    act(() => back!.click());
+    expect(onBack).toHaveBeenCalledOnce();
   });
 
   it('resolves same-tick batched toggleTheme() calls deterministically without stale closures', () => {
