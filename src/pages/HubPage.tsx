@@ -12,7 +12,7 @@ import {
 import type { BankViewModel } from '../utils/bankCatalog';
 import type { ImportModalTab } from '../utils/BankLibraryContext';
 import { BUILTIN_GUIDE_BANK_ID, type BankRecord } from '../utils/quizImportTypes';
-import { dedupeBanksById } from '../core/bankDedup';
+import { dedupeSwitchableBanks, formatBankSwitcherLabel } from '../core/bankDedup';
 import { ROUTE_HASH } from '../router/useHashRoute';
 import { Icon } from '../components/Icons';
 
@@ -58,7 +58,10 @@ export function HubPage({
   onOpenImport,
 }: HubPageProps) {
   const { bank, counts, chapters, questions } = viewModel;
-  const uniqueBanks = useMemo(() => dedupeBanksById(banks), [banks]);
+  const uniqueBanks = useMemo(
+    () => dedupeSwitchableBanks(banks, activeBankId),
+    [activeBankId, banks],
+  );
   const safeActiveBankId = useMemo(
     () =>
       uniqueBanks.some((b) => b.id === activeBankId)
@@ -128,7 +131,7 @@ export function HubPage({
             >
               {uniqueBanks.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name}（{b.data.questions.length} 题）
+                  {formatBankSwitcherLabel(b, uniqueBanks)}
                 </option>
               ))}
             </select>

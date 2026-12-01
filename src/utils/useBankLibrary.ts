@@ -19,13 +19,14 @@ import {
 } from '../services/cloudSync';
 import type { UserStore } from '../types/quiz';
 import {
-  computeBankContentSignature,
   dedupeBanksById,
+  dedupeSwitchableBanks,
   deduplicateBankLibrary,
+  isLegacyAiBankClone,
   mergeClonedBankProgress,
 } from '../core/bankDedup';
 import { BUILTIN_AI_BANK, BUILTIN_GUIDE_BANK, buildBankViewModel, type BankViewModel } from './bankCatalog';
-import { getBankDb, type CreateCustomBankInput } from './bankDb';
+import { getBankDb, isStoreNonEmpty, sanitizeUserStore, type CreateCustomBankInput } from './bankDb';
 import { BUILTIN_AI_BANK_ID, BUILTIN_GUIDE_BANK_ID, isBuiltinBankId, type BankRecord } from './quizImportTypes';
 
 export interface BankLibraryApi {
@@ -65,15 +66,9 @@ function sortLibraryBanks(customBanks: BankRecord[]): BankRecord[] {
 }
 
 const HISTORICAL_BANK_IDS = [BUILTIN_AI_BANK_ID];
-const BUILTIN_AI_SIGNATURE = computeBankContentSignature(BUILTIN_AI_BANK.data.questions);
 
 function findCustomLegacyAiBank(banks: readonly BankRecord[]): BankRecord | undefined {
-  return banks.find(
-    (b) =>
-      !isBuiltinBankId(b.id) &&
-      !b.builtin &&
-      computeBankContentSignature(b.data.questions) === BUILTIN_AI_SIGNATURE,
-  );
+  return banks.find((b) => isLegacyAiBankClone(b, BUILTIN_AI_BANK.data.questions));
 }
 
 function canRestoreLegacyBank(scope: PracticeScope, store: UserStore | undefined): boolean {
@@ -102,6 +97,17 @@ export function useBankLibrary(): BankLibraryApi {
   const activeTouchedRef = useRef(false);
   const mountedRef = useRef(false);
 
+  const persistLegacyAiCleanup = useCallback(() => {
+    dirtyProgressRef.current.delete(BUILTIN_AI_BANK_ID);
+    const empty = createEmptyStore();
+    resetStore(scope);
+    void bankDb.resetBankProgress(BUILTIN_AI_BANK_ID);
+    notifyBuiltinProgressSynced(scope, empty);
+    if (isAccountPracticeScope(scope)) {
+      void syncCloudProgressReset(scope, BUILTIN_AI_BANK_ID);
+    }
+  }, [bankDb, scope]);
+
   useEffect(() => {
     let cancelled = false;
     mountedRef.current = true;
@@ -111,8 +117,12 @@ export function useBankLibrary(): BankLibraryApi {
       candidateActiveBankId: string,
       allowLegacyMerge: boolean,
     ) => {
+      const legacyStore = rawProgress[BUILTIN_AI_BANK_ID];
+      const hasNonEmptyLegacyProgress = Boolean(
+        legacyStore && isStoreNonEmpty(sanitizeUserStore(legacyStore)),
+      );
       const hasLegacyClone = Boolean(findCustomLegacyAiBank(rawBanks));
-      const legacyPresent = allowLegacyMerge && hasLegacyClone && canRestoreLegacyBank(scope, rawProgress[BUILTIN_AI_BANK_ID]);
+      const legacyPresent = allowLegacyMerge && hasLegacyClone && hasNonEmptyLegacyProgress;
       const dedupInputBanks = legacyPresent ? [...rawBanks, BUILTIN_AI_BANK] : rawBanks;
       const deduped = deduplicateBankLibrary({
         banks: dedupInputBanks,
@@ -152,6 +162,10 @@ export function useBankLibrary(): BankLibraryApi {
               void syncCloudBankDelete(scope, removedId);
             }
           }
+        }
+        if (deduped.clearedBuiltinIds.includes(BUILTIN_AI_BANK_ID)) {
+          finalProgress[BUILTIN_AI_BANK_ID] = createEmptyStore();
+          persistLegacyAiCleanup();
         }
         if (deduped.activeBankId !== candidateActiveBankId) {
           void bankDb.setActiveBankId(deduped.activeBankId);
@@ -273,7 +287,44 @@ export function useBankLibrary(): BankLibraryApi {
     const onBuiltinSynced = (event: Event) => {
       const detail = (event as CustomEvent<{ scope: PracticeScope; store: UserStore }>).detail;
       if (detail?.scope !== scope) return;
-      const nextMap = { ...progressRef.current, [BUILTIN_AI_BANK_ID]: detail.store };
+      const sanitizedDetail = sanitizeUserStore(detail.store);
+      if (!isStoreNonEmpty(sanitizedDetail)) {
+        const prev = progressRef.current[BUILTIN_AI_BANK_ID];
+        if (prev && isStoreNonEmpty(sanitizeUserStore(prev))) {
+          const nextMap = { ...progressRef.current, [BUILTIN_AI_BANK_ID]: createEmptyStore() };
+          progressRef.current = nextMap;
+          setProgressByBank(nextMap);
+        }
+        return;
+      }
+
+      const customClone = findCustomLegacyAiBank(banksRef.current);
+      if (customClone) {
+        const mergedCloneStore = mergeClonedBankProgress(
+          progressRef.current[customClone.id],
+          sanitizedDetail,
+          {
+            primaryQuestions: customClone.data.questions,
+            cloneQuestions: BUILTIN_AI_BANK.data.questions,
+          },
+        );
+        const nextMap = {
+          ...progressRef.current,
+          [customClone.id]: mergedCloneStore,
+          [BUILTIN_AI_BANK_ID]: createEmptyStore(),
+        };
+        progressRef.current = nextMap;
+        setProgressByBank(nextMap);
+        dirtyProgressRef.current.add(customClone.id);
+        void bankDb.saveBankProgress(customClone.id, mergedCloneStore);
+        if (isAccountPracticeScope(scope)) {
+          queueCloudProgressSave(scope, customClone.id, mergedCloneStore);
+        }
+        persistLegacyAiCleanup();
+        return;
+      }
+
+      const nextMap = { ...progressRef.current, [BUILTIN_AI_BANK_ID]: sanitizedDetail };
       progressRef.current = nextMap;
       setProgressByBank(nextMap);
     };
@@ -286,7 +337,7 @@ export function useBankLibrary(): BankLibraryApi {
       window.removeEventListener(BANK_LIBRARY_SYNCED_EVENT, onBankLibrarySynced);
       window.removeEventListener(BUILTIN_PROGRESS_SYNCED_EVENT, onBuiltinSynced);
     };
-  }, [bankDb, scope]);
+  }, [bankDb, persistLegacyAiCleanup, scope]);
 
   const getProgressFor = useCallback((bankId: string): UserStore => {
     return progressRef.current[bankId] ?? createEmptyStore();
@@ -386,21 +437,26 @@ export function useBankLibrary(): BankLibraryApi {
 
       const legacyStore = progressRef.current[BUILTIN_AI_BANK_ID];
       const shouldCarryLegacyProgress =
-        computeBankContentSignature(created.data.questions) === BUILTIN_AI_SIGNATURE &&
-        canRestoreLegacyBank(scope, legacyStore);
+        isLegacyAiBankClone(created, BUILTIN_AI_BANK.data.questions) &&
+        Boolean(legacyStore && isStoreNonEmpty(sanitizeUserStore(legacyStore)));
       const initialStore = shouldCarryLegacyProgress
-        ? mergeClonedBankProgress(createEmptyStore(), legacyStore)
+        ? mergeClonedBankProgress(createEmptyStore(), legacyStore, {
+            primaryQuestions: created.data.questions,
+            cloneQuestions: BUILTIN_AI_BANK.data.questions,
+          })
         : createEmptyStore();
 
       const nextProgress = {
         ...progressRef.current,
         [created.id]: initialStore,
+        ...(shouldCarryLegacyProgress ? { [BUILTIN_AI_BANK_ID]: createEmptyStore() } : {}),
       };
       progressRef.current = nextProgress;
       setProgressByBank(nextProgress);
 
       if (shouldCarryLegacyProgress) {
         await bankDb.saveBankProgress(created.id, initialStore);
+        persistLegacyAiCleanup();
       }
 
       if (activate) {
@@ -419,7 +475,7 @@ export function useBankLibrary(): BankLibraryApi {
 
       return created;
     },
-    [bankDb, scope],
+    [bankDb, persistLegacyAiCleanup, scope],
   );
 
   const enqueueBankJob = useCallback(<T>(bankId: string, task: () => Promise<T>): Promise<T> => {
@@ -654,8 +710,9 @@ export function useBankLibrary(): BankLibraryApi {
   const legacyAvailable =
     !hasCustomLegacyAiClone && canRestoreLegacyBank(scope, progressByBank[BUILTIN_AI_BANK_ID]);
   const switchableBanks = useMemo(
-    () => dedupeBanksById(legacyAvailable ? [...banks, BUILTIN_AI_BANK] : banks),
-    [banks, legacyAvailable],
+    () =>
+      dedupeSwitchableBanks(legacyAvailable ? [...banks, BUILTIN_AI_BANK] : banks, activeBankId),
+    [activeBankId, banks, legacyAvailable],
   );
   const activeBank = useMemo(
     () => switchableBanks.find((b) => b.id === activeBankId) ?? BUILTIN_GUIDE_BANK,

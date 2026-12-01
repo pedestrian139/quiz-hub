@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import type { HomeStats, QuestionOrigin, QuestionType, UserStore } from '../types/quiz';
 import { getOriginLabel } from '../core/questionUtils';
-import { dedupeBanksById } from '../core/bankDedup';
+import { dedupeSwitchableBanks, formatBankSwitcherLabel } from '../core/bankDedup';
 import { BUILTIN_GUIDE_BANK_ID } from '../utils/quizImportTypes';
 import { buildQueue, computeModeStats } from '../core/quizEngine';
 import { exportStoreJson, importStoreJson } from '../core/storage';
@@ -125,7 +125,10 @@ export function QuizHome({
   }
 
   const { bank, questions, chapters, allChapterIds, counts } = viewModel;
-  const uniqueBanks = useMemo(() => dedupeBanksById(banks), [banks]);
+  const uniqueBanks = useMemo(
+    () => dedupeSwitchableBanks(banks, activeBankId),
+    [activeBankId, banks],
+  );
   const safeActiveBankId = useMemo(
     () =>
       uniqueBanks.some((b) => b.id === activeBankId)
@@ -292,7 +295,7 @@ export function QuizHome({
             >
               {uniqueBanks.map((b) => (
                 <option key={b.id} value={b.id}>
-                  {b.name}（{b.data.questions.length} 题）
+                  {formatBankSwitcherLabel(b, uniqueBanks)}
                 </option>
               ))}
             </select>
