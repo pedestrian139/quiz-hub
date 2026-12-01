@@ -7,6 +7,10 @@ import {
   type DragEvent,
 } from 'react';
 import { Icon } from '../ui/Icons';
+import {
+  detectDuplicateBank,
+  type DuplicateBankMatch,
+} from '../../core/bankDedup';
 import { getOptionLabel, getTypeLabel } from '../../core/questionUtils';
 import { usePracticeScope } from '../../hooks/practiceScope';
 import {
@@ -48,6 +52,10 @@ import type {
   ImportSourceFormat,
 } from '../../utils/quizImportTypes';
 import { RichContent } from '../RichContent';
+import {
+  buildUniqueBankName,
+  ImportDuplicateDialog,
+} from './ImportDuplicateDialog';
 
 export interface CommitNewBankPayload {
   mode: 'new';
@@ -67,6 +75,11 @@ interface ImportWorkbenchProps {
   existingBanks?: BankRecord[];
   onCommit?: (payload: ImportCommitPayload) => Promise<void>;
   onCommitBank?: (input: CreateCustomBankInput) => Promise<void>;
+  onUseExistingBank?: (bankId: string) => Promise<void>;
+  onReplaceExistingBank?: (
+    targetBankId: string,
+    input: CreateCustomBankInput,
+  ) => Promise<void>;
   notify: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -101,6 +114,12 @@ interface ReviewSnapshot {
   sourceFileName: string;
   autoFillExplain: boolean;
   autoTag: boolean;
+}
+
+interface PendingDuplicatePrompt {
+  match: DuplicateBankMatch;
+  finalized: CreateCustomBankInput;
+  suggestedUniqueName: string;
 }
 
 function isDraftTypeAllowed(type: QuestionType, allowed: WashQuestionType[]): boolean {
@@ -166,6 +185,8 @@ export function ImportWorkbench({
   existingBanks = [],
   onCommit,
   onCommitBank,
+  onUseExistingBank,
+  onReplaceExistingBank,
   notify,
 }: ImportWorkbenchProps) {
   const scope = usePracticeScope();
@@ -229,6 +250,7 @@ export function ImportWorkbench({
   const [formulaPreviewIds, setFormulaPreviewIds] = useState<Record<string, boolean>>({});
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
   const [committing, setCommitting] = useState(false);
+  const [pendingDuplicate, setPendingDuplicate] = useState<PendingDuplicatePrompt | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [reviewSnapshot, setReviewSnapshot] = useState<ReviewSnapshot | null>(null);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() => {
@@ -298,6 +320,7 @@ export function ImportWorkbench({
   ) => {
     pendingPasteDetectRef.current = false;
     setPendingJsonIntercept(null);
+    setPendingDuplicate(null);
     setBypassedJsonText(null);
     setParseResult(res);
     if (res.suggestedName) {
@@ -913,6 +936,33 @@ export function ImportWorkbench({
     notify('已自动取消勾选全部异常题目', 'info');
   };
 
+  const resetAfterCommit = () => {
+    setPendingDuplicate(null);
+    setParseResult(null);
+    setDrafts([]);
+    setPasteText('');
+    setWashSourceText('');
+    setWashSourceFileName('');
+    setPendingJsonIntercept(null);
+    setBypassedJsonText(null);
+    pendingPasteDetectRef.current = false;
+    setWashProgress(null);
+    setFailedChunks([]);
+    setReviewSnapshot(null);
+    setSidebarOpen(false);
+    setBankName('');
+    setBankDesc('');
+    bankNameDirtyRef.current = false;
+  };
+
+  const commitNewBank = async (input: CreateCustomBankInput) => {
+    if (onCommit) {
+      await onCommit({ mode: 'new', input });
+    } else if (onCommitBank) {
+      await onCommitBank(input);
+    }
+  };
+
   const handleCommit = async () => {
     if (summary.validIncluded === 0 || summary.errorIncluded > 0 || committing || washing) {
       return;
@@ -932,31 +982,121 @@ export function ImportWorkbench({
           description: bankDesc,
           sourceFormat: parseResult?.format,
         });
-        if (onCommit) {
-          await onCommit({ mode: 'new', input: finalized });
-        } else if (onCommitBank) {
-          await onCommitBank(finalized);
+        const match = detectDuplicateBank(
+          { name: finalized.name, questions: finalized.questions },
+          existingBanks,
+        );
+        if (match) {
+          setPendingDuplicate({
+            match,
+            finalized,
+            suggestedUniqueName: buildUniqueBankName(finalized.name, existingBanks),
+          });
+          return;
         }
+        await commitNewBank(finalized);
       }
 
-      setParseResult(null);
-      setDrafts([]);
-      setPasteText('');
-      setWashSourceText('');
-      setWashSourceFileName('');
-      setPendingJsonIntercept(null);
-      setBypassedJsonText(null);
-      pendingPasteDetectRef.current = false;
-      setWashProgress(null);
-      setFailedChunks([]);
-      setReviewSnapshot(null);
-      setSidebarOpen(false);
-      setBankName('');
-      setBankDesc('');
-      bankNameDirtyRef.current = false;
+      resetAfterCommit();
     } catch (err) {
       notify(
         `入库失败：${err instanceof Error ? err.message : '请稍后重试'}`,
+        'error',
+      );
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  const handleDedupCancel = () => {
+    if (!committing) {
+      setPendingDuplicate(null);
+    }
+  };
+
+  const handleDedupUseExisting = async () => {
+    if (!pendingDuplicate || !onUseExistingBank || committing) return;
+    setCommitting(true);
+    try {
+      await onUseExistingBank(pendingDuplicate.match.existingBank.id);
+      resetAfterCommit();
+    } catch (err) {
+      notify(
+        `切换已有题库失败：${err instanceof Error ? err.message : '请稍后重试'}`,
+        'error',
+      );
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  const handleDedupReplaceExisting = async () => {
+    if (
+      !pendingDuplicate ||
+      !onReplaceExistingBank ||
+      pendingDuplicate.match.existingBank.builtin ||
+      committing
+    ) {
+      return;
+    }
+    setCommitting(true);
+    try {
+      await onReplaceExistingBank(
+        pendingDuplicate.match.existingBank.id,
+        pendingDuplicate.finalized,
+      );
+      resetAfterCommit();
+    } catch (err) {
+      notify(
+        `更新已有题库失败：${err instanceof Error ? err.message : '请稍后重试'}`,
+        'error',
+      );
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  const handleDedupAppendExisting = async () => {
+    if (
+      !pendingDuplicate ||
+      !onCommit ||
+      pendingDuplicate.match.existingBank.builtin ||
+      committing
+    ) {
+      return;
+    }
+    setCommitting(true);
+    try {
+      await onCommit({
+        mode: 'existing',
+        targetBankId: pendingDuplicate.match.existingBank.id,
+        drafts: typeFilteredDrafts,
+        sourceFormat: parseResult?.format,
+      });
+      resetAfterCommit();
+    } catch (err) {
+      notify(
+        `追加到已有题库失败：${err instanceof Error ? err.message : '请稍后重试'}`,
+        'error',
+      );
+    } finally {
+      setCommitting(false);
+    }
+  };
+
+  const handleDedupRenameAndCreate = async () => {
+    if (!pendingDuplicate || committing) return;
+    setCommitting(true);
+    try {
+      const renamedInput: CreateCustomBankInput = {
+        ...pendingDuplicate.finalized,
+        name: pendingDuplicate.suggestedUniqueName,
+      };
+      await commitNewBank(renamedInput);
+      resetAfterCommit();
+    } catch (err) {
+      notify(
+        `新建题库失败：${err instanceof Error ? err.message : '请稍后重试'}`,
         'error',
       );
     } finally {
@@ -1011,7 +1151,7 @@ export function ImportWorkbench({
       <div
         data-testid="workbench-sidebar"
         data-open={isReviewMode ? (sidebarOpen ? 'true' : 'false') : 'true'}
-        aria-hidden={isReviewMode && !sidebarOpen ? true : undefined}
+        aria-hidden={Boolean(pendingDuplicate) || (isReviewMode && !sidebarOpen) ? true : undefined}
         className={`qi-workbench__input${
           isReviewMode
             ? ` qi-workbench__sidebar${sidebarOpen ? ' is-open' : ' is-collapsed'}`
@@ -1428,7 +1568,7 @@ export function ImportWorkbench({
       {isReviewMode && (
         <div
           className="qi-workbench__preview"
-          aria-hidden={isMobileViewport && sidebarOpen ? true : undefined}
+          aria-hidden={Boolean(pendingDuplicate) || (isMobileViewport && sidebarOpen) ? true : undefined}
         >
           <div className="qi-preview-header">
             <div className="qi-preview-header__left">
@@ -2226,6 +2366,28 @@ export function ImportWorkbench({
             </div>
           )}
         </div>
+      )}
+
+      {pendingDuplicate && (
+        <ImportDuplicateDialog
+          match={pendingDuplicate.match}
+          candidateName={pendingDuplicate.finalized.name}
+          candidateCount={pendingDuplicate.finalized.questions.length}
+          suggestedUniqueName={pendingDuplicate.suggestedUniqueName}
+          busy={committing}
+          canUseExisting={Boolean(onUseExistingBank)}
+          canReplaceExisting={
+            Boolean(onReplaceExistingBank) && !pendingDuplicate.match.existingBank.builtin
+          }
+          canAppendExisting={
+            Boolean(onCommit) && !pendingDuplicate.match.existingBank.builtin
+          }
+          onCancel={handleDedupCancel}
+          onUseExisting={() => void handleDedupUseExisting()}
+          onReplaceExisting={() => void handleDedupReplaceExisting()}
+          onAppendExisting={() => void handleDedupAppendExisting()}
+          onRenameAndCreate={() => void handleDedupRenameAndCreate()}
+        />
       )}
     </div>
   );

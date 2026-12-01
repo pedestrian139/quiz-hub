@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { buildQuestionContentToken } from '../../core/bankDedup';
 import { computeHomeStats } from '../../core/quizEngine';
 import { safeConfirm } from '../../pages/quizTypes';
 import type { QuestionType } from '../../types/quiz';
+import { computeV1BankCounts } from '../../utils/bankCatalog';
 import {
   useOptionalBankLibraryContext,
   type ImportModalTab,
@@ -260,8 +262,72 @@ function QuizImportPortalInner({
 
               {tab === 'import' && (
                 <ImportWorkbench
-                  existingBanks={library.banks}
+                  existingBanks={library.switchableBanks}
                   notify={notify}
+                  onUseExistingBank={async (bankId) => {
+                    const target =
+                      library.switchableBanks.find((b) => b.id === bankId) ??
+                      library.banks.find((b) => b.id === bankId);
+                    await library.selectBank(bankId);
+                    notify(
+                      `已直接使用已有题库《${target?.name ?? bankId}》`,
+                      'success',
+                    );
+                    setOpen(false);
+                    if (typeof window !== 'undefined' && window.location.hash !== '#/quiz') {
+                      window.location.hash = '#/quiz';
+                    }
+                  }}
+                  onReplaceExistingBank={async (targetBankId, input) => {
+                    const target = library.banks.find(
+                      (b) => b.id === targetBankId && !b.builtin,
+                    );
+                    if (!target) {
+                      throw new Error('未找到目标自定义题库，请重新选择');
+                    }
+                    const idQueueByToken = new Map<string, string[]>();
+                    for (const prevQ of target.data.questions) {
+                      const token = buildQuestionContentToken(prevQ);
+                      const queue = idQueueByToken.get(token);
+                      if (queue) {
+                        queue.push(prevQ.id);
+                      } else {
+                        idQueueByToken.set(token, [prevQ.id]);
+                      }
+                    }
+                    const reboundQuestions = input.questions.map((nextQ) => {
+                      const token = buildQuestionContentToken(nextQ);
+                      const preservedId = idQueueByToken.get(token)?.shift();
+                      return preservedId ? { ...nextQ, id: preservedId } : nextQ;
+                    });
+                    const updatedBank: BankRecord = {
+                      ...target,
+                      description: input.description ?? target.description,
+                      sourceFormat: input.sourceFormat ?? target.sourceFormat,
+                      updatedAt: Date.now(),
+                      data: {
+                        ...target.data,
+                        meta: {
+                          ...target.data.meta,
+                          title: target.name,
+                          generatedAt: new Date().toISOString(),
+                          counts: computeV1BankCounts(reboundQuestions),
+                        },
+                        chapters: input.chapters,
+                        questions: reboundQuestions,
+                      },
+                    };
+                    const saved = await library.saveBank(updatedBank);
+                    await library.selectBank(saved.id);
+                    notify(
+                      `已更新题库《${saved.name}》内容（保留现有刷题进度）`,
+                      'success',
+                    );
+                    setOpen(false);
+                    if (typeof window !== 'undefined' && window.location.hash !== '#/quiz') {
+                      window.location.hash = '#/quiz';
+                    }
+                  }}
                   onCommit={async (payload) => {
                     if (payload.mode === 'new') {
                       const created = await library.importNewBank(payload.input, true);
