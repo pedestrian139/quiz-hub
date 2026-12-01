@@ -81,3 +81,10 @@ export {
   type WashQuestionsOptions,
   type WashQuestionsResult,
 } from './quizAiService';
+
+export {
+  MAX_STUDY_NOTES_INPUT_LENGTH,
+  synthesizeStudyNotes,
+  type StudyNotesAiInput,
+  type StudyNotesAiOptions,
+} from './studyNotesAiService';
