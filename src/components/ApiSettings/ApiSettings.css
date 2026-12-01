@@ -249,6 +249,7 @@
 
 .api-btn-primary:hover:not(:disabled) {
   background: var(--apple-accent-solid-hover);
+  color: var(--on-solid);
 }
 
 .api-field {
@@ -629,7 +630,7 @@
 
 .api-model-badge--nonchat {
   background: var(--surface-muted);
-  color: var(--muted);
+  color: var(--ink-2);
   border: 1px solid var(--line);
 }
 
@@ -793,14 +794,15 @@
 }
 
 .ai-tutor-btn--accent {
-  border-color: var(--purple-line);
-  background: var(--purple-bg);
-  color: var(--purple-text);
+  border-color: var(--apple-accent-border);
+  background: var(--apple-accent-soft);
+  color: var(--apple-accent-text);
 }
 
 .ai-tutor-btn--accent:hover:not(:disabled) {
-  border-color: var(--purple);
-  filter: brightness(0.98);
+  border-color: var(--apple-accent);
+  background: var(--apple-bg-hover);
+  color: var(--apple-text-primary);
 }
 
 .ai-tutor-btn.is-active {

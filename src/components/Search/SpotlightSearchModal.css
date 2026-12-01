@@ -248,8 +248,8 @@
 
 .spotlight__stem mark {
   border-radius: 3px;
-  background: var(--apple-accent-soft);
-  color: var(--apple-accent-text);
+  background: var(--apple-bg-muted);
+  color: var(--apple-text-primary);
 }
 
 .spotlight__practice {

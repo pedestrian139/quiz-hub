@@ -51,8 +51,8 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
       const s = window.getComputedStyle(document.body);
       return { bg: s.backgroundColor, color: s.color };
     });
-    expect(darkColors.bg).toBe('rgb(0, 0, 0)');
-    expect(darkColors.color).toBe('rgb(245, 245, 247)');
+    expect(darkColors.bg).toBe('rgb(9, 9, 11)');
+    expect(darkColors.color).toBe('rgb(250, 250, 250)');
 
     // Reload preserves dark mode without FOUC fallback
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -68,8 +68,8 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
       const s = window.getComputedStyle(document.body);
       return { bg: s.backgroundColor, color: s.color };
     });
-    expect(lightColors.bg).toBe('rgb(245, 245, 247)');
-    expect(lightColors.color).toBe('rgb(29, 29, 31)');
+    expect(lightColors.bg).toBe('rgb(250, 250, 250)');
+    expect(lightColors.color).toBe('rgb(9, 9, 11)');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(html).toHaveAttribute('data-theme', 'light');
@@ -141,8 +141,84 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     const apiModal = page.locator('.api-modal');
     await expect(apiModal).toBeVisible();
     const modalBg = await apiModal.evaluate((el) => window.getComputedStyle(el).backgroundColor);
-    expect(modalBg).toBe('rgb(28, 28, 30)');
+    expect(modalBg).toBe('rgb(20, 20, 22)');
     await assertFullLayoutAudit(page);
+    await page.locator('.api-modal__close').click();
+    await expect(apiModal).toBeHidden();
+
+    // 1b. Verify monochrome solid-button contrast & zero-blue tokens in both light and dark modes
+    const inspectPaletteAndButtonContrast = async (mode: 'light' | 'dark') => {
+      await page.getByTestId(`theme-option-${mode}`).click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
+
+      const expectedBtnBg = mode === 'dark' ? 'rgb(250, 250, 250)' : 'rgb(24, 24, 27)';
+      const expectedBtnFg = mode === 'dark' ? 'rgb(9, 9, 11)' : 'rgb(255, 255, 255)';
+
+      for (const sel of ['.qi-trigger-btn', '.wb-launcher-btn', '.auth-btn--primary']) {
+        const locator = page.locator(sel).first();
+        await expect(locator).toBeVisible();
+        await expect(locator).toHaveCSS('background-color', expectedBtnBg);
+        await expect(locator).toHaveCSS('color', expectedBtnFg);
+        const metrics = await locator.evaluate((el) => {
+          const parseRgb = (css: string) => {
+            const m = css.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+            return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+          };
+          const lum = (rgb: number[]) => {
+            const lin = rgb.map((v) => {
+              const c = v / 255;
+              return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+            });
+            return 0.2126 * lin[0]! + 0.7152 * lin[1]! + 0.0722 * lin[2]!;
+          };
+          const st = window.getComputedStyle(el);
+          const fg = parseRgb(st.color);
+          const bg = parseRgb(st.backgroundColor);
+          if (!fg || !bg) return null;
+          const l1 = lum(fg);
+          const l2 = lum(bg);
+          return {
+            color: st.color,
+            backgroundColor: st.backgroundColor,
+            ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+          };
+        });
+        expect(metrics, `Expected visible solid button for ${sel}`).not.toBeNull();
+        expect(metrics!.ratio).toBeGreaterThanOrEqual(15);
+      }
+
+      const tokenChannelDiffs = await page.evaluate(() => {
+        const tokens = ['--apple-accent', '--apple-accent-solid', '--brand', '--brand-solid'];
+        return tokens.map((name) => {
+          const probe = document.createElement('span');
+          probe.style.color = `var(${name})`;
+          document.body.appendChild(probe);
+          const rgbStr = window.getComputedStyle(probe).color;
+          probe.remove();
+          const m = rgbStr.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+          const r = m ? Number(m[1]) : -1;
+          const g = m ? Number(m[2]) : -1;
+          const b = m ? Number(m[3]) : -1;
+          return { name, rgbStr, spread: Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b)) };
+        });
+      });
+      for (const entry of tokenChannelDiffs) {
+        expect(entry.spread, `Non-monochrome accent detected for ${entry.name}: ${entry.rgbStr}`).toBeLessThanOrEqual(4);
+      }
+    };
+
+    await inspectPaletteAndButtonContrast('light');
+    await inspectPaletteAndButtonContrast('dark');
+
+    // Verify API modal primary save button in dark mode has dark ink on bright white surface (never white-on-white)
+    await page.getByTestId('btn-api-settings').click();
+    await expect(apiModal).toBeVisible();
+    const apiPrimaryStyle = await page.locator('.api-btn-primary').evaluate((el) => {
+      const st = window.getComputedStyle(el);
+      return { color: st.color, backgroundColor: st.backgroundColor };
+    });
+    expect(apiPrimaryStyle.backgroundColor).toBe('rgb(250, 250, 250)');
+    expect(apiPrimaryStyle.color).toBe('rgb(9, 9, 11)');
     await page.locator('.api-modal__close').click();
     await expect(apiModal).toBeHidden();
 
@@ -150,6 +226,10 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     await gotoRoute(page, '#/quiz');
     await modeCard(page, 'choice').click();
     await expect(qStem(page)).toBeVisible();
+
+    const nextBtn = btnNext(page);
+    await expect(nextBtn).toHaveCSS('background-color', 'rgb(250, 250, 250)');
+    await expect(nextBtn).toHaveCSS('color', 'rgb(9, 9, 11)');
 
     await answerCurrentQuestion(page, stemMap, 'correct');
     const correctBadge = page.locator('.option-btn.is-correct .option-btn__badge').first();

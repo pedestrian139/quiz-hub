@@ -467,4 +467,22 @@ describe('useTheme & ThemeProvider', () => {
       colorScheme: 'light',
     });
   });
+
+  it('uses Scheme A monochrome graphite tokens with zero blue highlights and dark --on-solid contrast', () => {
+    const tokensPath = path.resolve(process.cwd(), 'src/styles/theme-tokens.css');
+    const htmlPath = path.resolve(process.cwd(), 'index.html');
+    const tokensCss = fs.readFileSync(tokensPath, 'utf-8');
+    const html = fs.readFileSync(htmlPath, 'utf-8');
+
+    const forbiddenBlue = /(#0071e3|#0a84ff|#2563eb|#3b82f6|#2f6df6|#5b43e8|0,\s*113,\s*227|10,\s*132,\s*255)/i;
+    expect(tokensCss).not.toMatch(forbiddenBlue);
+    expect(html).not.toMatch(forbiddenBlue);
+
+    expect(tokensCss).toContain('--apple-bg-canvas: #fafafa;');
+    expect(tokensCss).toContain('--apple-accent-solid: #18181b;');
+    expect(tokensCss).toContain('--on-solid: #ffffff;');
+    expect(tokensCss).toContain('--apple-bg-canvas: #09090b;');
+    expect(tokensCss).toContain('--apple-accent-solid: #fafafa;');
+    expect(tokensCss).toContain('--on-solid: #09090b;');
+  });
 });
