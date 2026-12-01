@@ -46,6 +46,7 @@ import {
   quizExit,
   quizFeedback,
   quizModeTitle,
+  quizOption,
   quizProgressText,
   resultReviewItems,
   resultScore,
@@ -61,6 +62,7 @@ import {
   findQuestionByStem,
   getCorrectChoiceFor,
   importJsonFile,
+  loadBankCatalog,
   loadNotesCatalog,
   makeEmptyStore,
   makeSeededStore,
@@ -107,9 +109,9 @@ test.describe('Tier 4: Real-World Student Journeys (T4-001..T4-012)', () => {
     const notes = loadNotesCatalog();
     const targetCh = notes.chapters[0]!;
     const keyword = targetCh.sections[0]?.terms?.[0]?.term || targetCh.short;
-    const stemMap = buildQuestionStemMap(FIXTURE_BANK);
+    const chapterQuestions = loadBankCatalog().questions.filter((question) => question.chapter === targetCh.id);
 
-    await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/' });
+    await gotoRoute(page, '#/');
     await assertFullLayoutAudit(page);
     await hubCardNotes(page).click();
 
@@ -119,16 +121,22 @@ test.describe('Tier 4: Real-World Student Journeys (T4-001..T4-012)', () => {
     await notesSearch(page).fill('');
 
     await btnQuizChapter(page, targetCh.id).click();
-    await selectQuizFilters(page, { count: 10 });
+    await selectQuizFilters(page, { count: 10, order: 'seq' });
     await modeCard(page, 'all').click();
 
-    const total = Number.parseInt(
-      (await quizProgressText(page).innerText()).split('/')[1]!.trim(),
-      10,
-    );
+    await expect(quizProgressText(page)).toContainText(`1 / ${chapterQuestions.length}`);
     await btnStar(page).click();
-    for (let i = 0; i < total; i++) {
-      await answerCurrentQuestion(page, stemMap, i === 0 ? 'wrong' : 'correct');
+    for (const [index, question] of chapterQuestions.entries()) {
+      await expect(qStem(page)).toContainText(question.stem.split(/\*\*|\$/)[0].trim());
+      const answer = getCorrectChoiceFor(question);
+      if (Array.isArray(answer)) {
+        for (const option of answer) await quizOption(page, option).click();
+        await page.getByTestId('btn-submit-multi').click();
+      } else if (typeof answer === 'number') {
+        await quizOption(page, index === 0 ? (answer + 1) % question.options!.length : answer).click();
+      } else {
+        throw new Error('Expected an objective onboarding question');
+      }
       await btnNext(page).click();
     }
 
@@ -167,12 +175,8 @@ test.describe('Tier 4: Real-World Student Journeys (T4-001..T4-012)', () => {
     page,
   }, testInfo) => {
     onlyDesktop(testInfo);
-    const notes = loadNotesCatalog();
-    const firstAppendix = notes.appendices[0];
     await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/notes' });
-    if (firstAppendix) {
-      await expect(page.getByText(firstAppendix.title).first()).toBeVisible();
-    }
+    await expect(page.getByTestId('study-notes-empty')).toBeVisible();
 
     await navLink(page, 'quiz').click();
     await selectQuizFilters(page, { count: 10 });
@@ -207,31 +211,20 @@ test.describe('Tier 4: Real-World Student Journeys (T4-001..T4-012)', () => {
     onlyMobile(testInfo);
     const notes = loadNotesCatalog();
     const targetCh = notes.chapters[notes.chapters.length - 1] ?? notes.chapters[0]!;
-    const stemMap = buildQuestionStemMap(FIXTURE_BANK);
-    await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/notes' });
+    const question = loadBankCatalog().questions.find((entry) => entry.chapter === targetCh.id)!;
+    await gotoRoute(page, '#/notes');
+    await page.getByTestId('study-notes-toc-toggle').click();
     await notesToc(page)
-      .getByText(new RegExp(`第\\s*${targetCh.id}\\s*章`))
-      .first()
+      .getByRole('button', { name: targetCh.title, exact: true })
       .click();
     await assertHandbookTablesContained(page);
 
     await btnQuizChapter(page, targetCh.id).click();
     await selectQuizFilters(page, { count: 10 });
-    await modeCard(page, 'tf').click();
-
-    const total = Math.min(
-      5,
-      Number.parseInt((await quizProgressText(page).innerText()).split('/')[1]!.trim(), 10),
-    );
-    for (let i = 0; i < total; i++) {
-      await answerCurrentQuestion(page, stemMap, i === 0 ? 'wrong' : 'correct');
-      if (i < total - 1) await btnNext(page).click();
-    }
-    // Jump to end and finish
-    await ensureAnswerSheetOpen(page);
-    const maxIdx =
-      Number.parseInt((await quizProgressText(page).innerText()).split('/')[1]!.trim(), 10) - 1;
-    await sheetItem(page, maxIdx).click();
+    await modeCard(page, 'all').click();
+    await expect(quizProgressText(page)).toContainText('1 / 1');
+    await expect(qStem(page)).toContainText(question.stem.split('$')[0].trim());
+    await quizOption(page, (Number(question.answer) + 1) % question.options!.length).click();
     await btnNext(page).click();
 
     await expect(resultReviewItems(page)).toHaveCount(1);

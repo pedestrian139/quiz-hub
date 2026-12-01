@@ -682,7 +682,10 @@ test.describe('Tier 2: Subjective, Nav, Sheet, Result, Storage & Responsive Boun
     onlyMobile(testInfo);
     await gotoRoute(page, '#/notes');
     await expect(notesSearch(page)).toBeVisible();
+    await expect(notesToc(page)).toBeHidden();
+    await page.getByTestId('study-notes-toc-toggle').click();
     await expect(notesToc(page)).toBeVisible();
+    await page.getByRole('button', { name: '关闭目录' }).click();
     await assertFullLayoutAudit(page);
   });
 

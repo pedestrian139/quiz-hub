@@ -97,7 +97,7 @@ test.describe('Tier 1: Portal Hub, Navigation & Quiz Home (UF01-UF06)', () => {
     await gotoRoute(page, '#/');
     await hubCardNotes(page).click();
     await expect(page).toHaveURL(/#\/notes/);
-    await expect(page.getByText(notes.overview.title).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: notes.overview.title })).toBeVisible();
     await expect(notesChapter(page, firstChapterId)).toBeVisible();
   });
 

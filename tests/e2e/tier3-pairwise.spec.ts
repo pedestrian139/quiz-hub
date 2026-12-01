@@ -62,6 +62,7 @@ import {
   captureJsonExport,
   findQuestionByStem,
   importJsonFile,
+  loadBankCatalog,
   loadNotesCatalog,
   makeEmptyStore,
   makeSeededStore,
@@ -234,9 +235,9 @@ test.describe('Tier 3: Cross-Feature Pairwise Interactions (T3-001..T3-024)', ()
     const notes = loadNotesCatalog();
     const targetCh = notes.chapters[notes.chapters.length - 1] ?? notes.chapters[0]!;
     const otherCh = notes.chapters.find((c) => c.id !== targetCh.id);
-    const stemMap = buildQuestionStemMap(FIXTURE_BANK);
+    const targetQuestion = loadBankCatalog().questions.find((question) => question.chapter === targetCh.id)!;
 
-    await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/notes' });
+    await gotoRoute(page, '#/notes');
     await btnQuizChapter(page, targetCh.id).click();
     await expect(chapterChip(page, targetCh.id)).toHaveAttribute('aria-pressed', 'true');
     if (otherCh) {
@@ -244,8 +245,8 @@ test.describe('Tier 3: Cross-Feature Pairwise Interactions (T3-001..T3-024)', ()
     }
 
     await modeCard(page, 'all').click();
-    const q = findQuestionByStem(await qStem(page).innerText(), stemMap);
-    expect(q.chapter).toBe(targetCh.id);
+    await expect(qStem(page)).toContainText(targetQuestion.stem.split('$')[0].trim());
+    await expect(quizProgressText(page)).toContainText('1 / 1');
   });
 
   test('T3-007 Handbook search -> 刷本章题 -> global nav back to Handbook', async ({
@@ -538,9 +539,9 @@ test.describe('Tier 3: Cross-Feature Pairwise Interactions (T3-001..T3-024)', ()
     const notes = loadNotesCatalog();
     const targetCh = notes.chapters[notes.chapters.length - 1] ?? notes.chapters[0]!;
     await gotoRoute(page, '#/notes');
+    await page.getByTestId('study-notes-toc-toggle').click();
     await notesToc(page)
-      .getByText(new RegExp(`第\\s*${targetCh.id}\\s*章`))
-      .first()
+      .getByRole('button', { name: targetCh.title, exact: true })
       .click();
     await expect(notesChapter(page, targetCh.id)).toBeVisible();
     await assertHandbookTablesContained(page);

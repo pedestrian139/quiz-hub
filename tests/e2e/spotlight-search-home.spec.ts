@@ -75,6 +75,10 @@ test('opens Spotlight globally, highlights fuzzy matches, and practices selected
   await expect(dialog).toHaveCount(0);
 
   await gotoRoute(page, '#/notes');
+  await page.getByRole('button', { name: /直接导入笔记/ }).click();
+  const notesImport = page.getByRole('dialog', { name: '导入知识点手册' });
+  await notesImport.getByRole('textbox', { name: 'Markdown 或笔记正文' }).fill('# 搜题笔记');
+  await notesImport.getByRole('button', { name: '保存到当前题库' }).click();
   await page.getByTestId('notes-search').focus();
   await page.keyboard.press('Control+k');
   await expect(dialog).toHaveCount(0);
