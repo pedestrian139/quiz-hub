@@ -445,7 +445,7 @@ describe('useTheme & ThemeProvider', () => {
     });
   });
 
-  it('uses Apple blue in light mode and a graphite palette with white buttons in dark mode', () => {
+  it('uses crisp Apple blue in light mode and BMW Official Blue accents in dark mode', () => {
     const tokensPath = path.resolve(process.cwd(), 'src/styles/theme-tokens.css');
     const tokensCss = fs.readFileSync(tokensPath, 'utf-8');
     const light = tokensCss.match(/color-scheme: light;([^}]*)}/)?.[1]?.toLowerCase();
@@ -453,14 +453,22 @@ describe('useTheme & ThemeProvider', () => {
 
     expect(light).toContain('--apple-bg-canvas: #f5f5f7;');
     expect(light).toContain('--apple-bg-surface: #ffffff;');
+    expect(light).toContain('--apple-text-primary: #111114;');
+    expect(light).toContain('--apple-text-secondary: #48484a;');
+    expect(light).toContain('--apple-text-tertiary: #636366;');
     expect(light).toContain('--apple-accent: #0071e3;');
     expect(light).toContain('--apple-accent-solid: #0071e3;');
     expect(light).toContain('--on-solid: #ffffff;');
 
     expect(dark).toContain('--apple-bg-canvas: #000000;');
     expect(dark).toContain('--apple-bg-surface: #1a1a1a;');
-    expect(dark).toContain('--apple-accent-solid: #ffffff;');
-    expect(dark).toContain('--on-solid: #000000;');
+    expect(dark).toContain('--apple-text-primary: #ffffff;');
+    expect(dark).toContain('--apple-text-secondary: #c7c7cc;');
+    expect(dark).toContain('--apple-text-tertiary: #8e8e93;');
+    expect(dark).toContain('--apple-accent: #1c69d4;');
+    expect(dark).toContain('--apple-accent-solid: #1c69d4;');
+    expect(dark).toContain('--apple-accent-text: #60a5fa;');
+    expect(dark).toContain('--on-solid: #ffffff;');
   });
 
   it('mounts only mobile TopNav controls when isMobile=true and keeps theme-toggle unique inside RightSidebar', () => {

@@ -349,7 +349,7 @@ function StudyNotesReader({
             <strong>{note.title}</strong>
           </div>
           <div className="study-reader__actions">
-            <button type="button" className="study-button" aria-label="补充或重新导入" onClick={onImport}>
+            <button type="button" className="study-button study-button--accent" aria-label="补充或重新导入" onClick={onImport}>
               <Icon name="upload" size={17} />
               <span>补充 / 重新导入</span>
             </button>
