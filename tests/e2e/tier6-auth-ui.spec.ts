@@ -11,7 +11,6 @@ import {
   isMobileViewport,
   modeCard,
   openApiSettingsModal,
-  openMobileSidebar,
   quizOption,
   quizProgressText,
   statCard,

@@ -35,6 +35,7 @@ import { usePracticeScope } from './hooks/practiceScope';
 import {
   loadApiConfig,
   OPEN_API_SETTINGS_EVENT,
+  requestOpenApiSettings,
   subscribeApiConfig,
   type ApiConfig,
 } from './services';
@@ -908,7 +909,13 @@ export default function App() {
           />
         )}
 
-        {library.ready && route === 'notes' && <StudyNotesView bank={library.activeBank} onPracticeChapter={handlePracticeChapter} />}
+        {library.ready && route === 'notes' && (
+          <StudyNotesView
+            bank={library.activeBank}
+            onPracticeChapter={handlePracticeChapter}
+            onOpenApiSettings={requestOpenApiSettings}
+          />
+        )}
       </main>
 
       <footer className="site-footer">
