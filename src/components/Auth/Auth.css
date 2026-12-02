@@ -99,8 +99,7 @@
   line-height: 1.2;
   white-space: nowrap;
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease,
-    box-shadow 0.16s ease, transform 0.12s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-btn:hover:not(:disabled) {
@@ -131,7 +130,6 @@
   background: var(--brand-solid-hover);
   border-color: transparent;
   color: var(--on-solid);
-  transform: translateY(-0.5px);
 }
 
 .auth-guest-pill {
@@ -149,7 +147,7 @@
   line-height: 1.25;
   cursor: pointer;
   max-width: 100%;
-  transition: border-color 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-guest-pill:hover {
@@ -195,7 +193,7 @@
   font-weight: 650;
   cursor: pointer;
   max-width: 240px;
-  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-user-trigger:hover {
@@ -304,7 +302,7 @@ html[data-theme='dark'] .auth-avatar {
   font-weight: 600;
   text-align: left;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-dropdown__item:hover {
@@ -398,7 +396,7 @@ html[data-theme='dark'] .auth-avatar {
   place-items: center;
   flex-shrink: 0;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-modal__close:hover:not(:disabled) {
@@ -450,7 +448,7 @@ html[data-theme='dark'] .auth-tabs {
   font-size: 13.5px;
   font-weight: 650;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-tab:hover {
@@ -534,7 +532,7 @@ html[data-theme='dark'] .auth-tab.is-active {
   color: var(--apple-text-primary);
   font-size: 14px;
   box-sizing: border-box;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-input:focus {
@@ -570,7 +568,7 @@ html[data-theme='dark'] .auth-tab.is-active {
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-password-toggle:hover {
@@ -621,13 +619,12 @@ html[data-theme='dark'] .auth-tab.is-active {
   font-weight: 700;
   cursor: pointer;
   box-shadow: var(--apple-shadow-sm);
-  transition: background 0.15s ease, transform 0.12s ease, opacity 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-submit:hover:not(:disabled) {
   background: var(--apple-accent-solid-hover);
   color: var(--on-solid);
-  transform: translateY(-0.5px);
 }
 
 .auth-submit:focus-visible {
@@ -669,7 +666,7 @@ html[data-theme='dark'] .auth-tab.is-active {
   background: var(--brand-2);
   color: var(--brand-text);
   cursor: pointer;
-  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-guest-cta:hover:not(:disabled) {
@@ -812,7 +809,7 @@ html[data-theme='dark'] .auth-tab.is-active {
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-method-btn:hover:not(:disabled) {
@@ -897,7 +894,7 @@ html[data-theme='dark'] .auth-tab.is-active {
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
-  transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .auth-otp-send-btn:hover:not(:disabled) {

@@ -60,6 +60,13 @@ function buildSameNameDiffContentData(title: string) {
   };
 }
 
+async function readBankOptions(menu: import('@playwright/test').Locator) {
+  return menu.getByRole('option').evaluateAll((items) => items.map((item) => ({
+    value: item.getAttribute('data-value'),
+    label: item.textContent?.trim() ?? '',
+  })));
+}
+
 test.describe('Duplicate bank-switcher deduplication & legacy merge', () => {
   test.skip(authDisabled, 'Requires the test Supabase gateway');
 
@@ -135,14 +142,9 @@ test.describe('Duplicate bank-switcher deduplication & legacy merge', () => {
     const quizSwitcher = page.getByTestId('bank-switcher');
     await expect(quizSwitcher).toBeVisible();
 
-    const inspectOptions = async () =>
-      quizSwitcher.evaluate((el) => {
-        const select = el as HTMLSelectElement;
-        return Array.from(select.options).map((opt) => ({
-          value: opt.value,
-          label: opt.textContent?.trim() ?? '',
-        }));
-      });
+    await quizSwitcher.click();
+    const menu = page.getByRole('listbox', { name: '当前题库' });
+    const inspectOptions = () => readBankOptions(menu);
 
     await expect.poll(async () => {
       const opts = await inspectOptions();
@@ -157,7 +159,7 @@ test.describe('Duplicate bank-switcher deduplication & legacy merge', () => {
     expect(quizOptions.some((o) => o.value === BUILTIN_AI_BANK_ID)).toBe(false);
 
     const surviving335Id = quizOptions.find((o) => o.label.includes('335 题'))!.value;
-    await quizSwitcher.selectOption(surviving335Id);
+    await menu.getByTestId('bank-switcher-option-' + surviving335Id).click();
     // Merged progress from both cloned 335 banks -> 2 done, 1 fav
     await expect(statCard(page, 'done')).toContainText('2');
     await expect(statCard(page, 'fav')).toContainText('1');
@@ -167,13 +169,9 @@ test.describe('Duplicate bank-switcher deduplication & legacy merge', () => {
     await gotoRoute(page, 'hub');
     const hubSwitcher = page.getByTestId('bank-switcher');
     await expect(hubSwitcher).toBeVisible();
-    const hubOptions = await hubSwitcher.evaluate((el) => {
-      const select = el as HTMLSelectElement;
-      return Array.from(select.options).map((opt) => ({
-        value: opt.value,
-        label: opt.textContent?.trim() ?? '',
-      }));
-    });
+    await hubSwitcher.click();
+    const hubOptions = await readBankOptions(menu);
+    await page.keyboard.press('Escape');
     expect(new Set(hubOptions.map((o) => o.value)).size).toBe(hubOptions.length);
     expect(hubOptions.filter((o) => o.label.includes('335 题'))).toHaveLength(1);
     expect(hubOptions.some((o) => o.value === 'bank-same-name-diff')).toBe(true);
@@ -215,24 +213,14 @@ test.describe('Duplicate bank-switcher deduplication & legacy merge', () => {
     await closeMobileSidebar(page);
 
     const switcher = page.getByTestId('bank-switcher');
-    await expect.poll(async () => {
-      return switcher.evaluate((el) =>
-        Array.from((el as HTMLSelectElement).options).filter((o) =>
-          (o.textContent ?? '').includes('335 题'),
-        ).length,
-      );
-    }).toBe(1);
-
-    const options = await switcher.evaluate((el) =>
-      Array.from((el as HTMLSelectElement).options).map((o) => ({
-        value: o.value,
-        label: o.textContent?.trim() ?? '',
-      })),
-    );
+    await switcher.click();
+    const menu = page.getByRole('listbox', { name: '当前题库' });
+    const options = await readBankOptions(menu);
+    expect(options.filter((option) => option.label.includes('335 题'))).toHaveLength(1);
     expect(options.some((o) => o.value === BUILTIN_AI_BANK_ID)).toBe(false);
     expect(options.some((o) => o.value === 'bank-custom-335')).toBe(true);
 
-    await switcher.selectOption('bank-custom-335');
+    await menu.getByTestId('bank-switcher-option-bank-custom-335').click();
     await expect(statCard(page, 'done')).toContainText('1');
     await expect(statCard(page, 'fav')).toContainText('1');
   });

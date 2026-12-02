@@ -19,7 +19,7 @@ import { buildQuestionStemMap, makeEmptyStore } from './helpers/storage.ts';
 
 const THEME_STORAGE_KEY = 'ai-intro-quiz-theme';
 
-test.describe('Apple Theme Foundation & Header Layout Audit', () => {
+test.describe('Apple Light & BMW Dark Theme Audit', () => {
   test('supports system/light/dark switching, reload persistence, and live media adaptation', async ({
     page,
   }) => {
@@ -40,6 +40,7 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     // Live system colorScheme change updates theme when in 'system' mode
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(html).toHaveAttribute('data-theme', 'dark');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(html).toHaveAttribute('data-theme', 'light');
 
@@ -57,12 +58,14 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
       const s = window.getComputedStyle(document.body);
       return { bg: s.backgroundColor, color: s.color };
     });
-    expect(darkColors.bg).toBe('rgb(9, 9, 11)');
-    expect(darkColors.color).toBe('rgb(250, 250, 250)');
+    expect(darkColors.bg).toBe('rgb(0, 0, 0)');
+    expect(darkColors.color).toBe('rgb(255, 255, 255)');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
 
     // Reload preserves dark mode without FOUC fallback
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(html).toHaveAttribute('data-theme', 'dark');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await openMobileSidebar(page);
     await expect(page.getByTestId('theme-option-dark')).toHaveAttribute('aria-pressed', 'true');
 
@@ -75,8 +78,8 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
       const s = window.getComputedStyle(document.body);
       return { bg: s.backgroundColor, color: s.color };
     });
-    expect(lightColors.bg).toBe('rgb(250, 250, 250)');
-    expect(lightColors.color).toBe('rgb(9, 9, 11)');
+    expect(lightColors.bg).toBe('rgb(245, 245, 247)');
+    expect(lightColors.color).toBe('rgb(29, 29, 31)');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(html).toHaveAttribute('data-theme', 'light');
@@ -107,6 +110,9 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
         await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
         await assertFullLayoutAudit(page);
         await openMobileSidebar(page);
+        await expect.poll(() => page.getByTestId('theme-toggle').evaluate((group) =>
+          group.getBoundingClientRect().right - window.innerWidth,
+        )).toBeLessThanOrEqual(1);
 
         const switcherMetrics = await page.evaluate(() => {
           const group = document.querySelector('[data-testid="theme-toggle"]');
@@ -152,18 +158,18 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     const apiModal = page.locator('.api-modal');
     await expect(apiModal).toBeVisible();
     const modalBg = await apiModal.evaluate((el) => window.getComputedStyle(el).backgroundColor);
-    expect(modalBg).toBe('rgb(20, 20, 22)');
+    expect(modalBg).toBe('rgb(31, 31, 34)');
     await assertFullLayoutAudit(page);
     await page.locator('.api-modal__close').click();
     await expect(apiModal).toBeHidden();
 
-    // 1b. Verify monochrome solid-button contrast & zero-blue tokens in both light and dark modes
+    // 1b. Check solid-button contrast in both palettes.
     const inspectPaletteAndButtonContrast = async (mode: 'light' | 'dark') => {
       await switchThemeMode(page, mode);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
 
-      const expectedBtnBg = mode === 'dark' ? 'rgb(250, 250, 250)' : 'rgb(24, 24, 27)';
-      const expectedBtnFg = mode === 'dark' ? 'rgb(9, 9, 11)' : 'rgb(255, 255, 255)';
+      const expectedBtnBg = mode === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 113, 227)';
+      const expectedBtnFg = mode === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
       const selectors = mobile
         ? ['.qi-trigger-btn', '.wb-launcher-btn']
         : ['.qi-trigger-btn', '.wb-launcher-btn', '.auth-btn--primary'];
@@ -198,7 +204,7 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
           };
         });
         expect(metrics, `Expected visible solid button for ${sel}`).not.toBeNull();
-        expect(metrics!.ratio).toBeGreaterThanOrEqual(15);
+        expect(metrics!.ratio).toBeGreaterThanOrEqual(4.5);
       }
 
       if (mobile) {
@@ -208,25 +214,6 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
         await expect(authPrimary).toHaveCSS('background-color', expectedBtnBg);
         await expect(authPrimary).toHaveCSS('color', expectedBtnFg);
         await closeMobileSidebar(page);
-      }
-
-      const tokenChannelDiffs = await page.evaluate(() => {
-        const tokens = ['--apple-accent', '--apple-accent-solid', '--brand', '--brand-solid'];
-        return tokens.map((name) => {
-          const probe = document.createElement('span');
-          probe.style.color = `var(${name})`;
-          document.body.appendChild(probe);
-          const rgbStr = window.getComputedStyle(probe).color;
-          probe.remove();
-          const m = rgbStr.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
-          const r = m ? Number(m[1]) : -1;
-          const g = m ? Number(m[2]) : -1;
-          const b = m ? Number(m[3]) : -1;
-          return { name, rgbStr, spread: Math.max(Math.abs(r - g), Math.abs(g - b), Math.abs(r - b)) };
-        });
-      });
-      for (const entry of tokenChannelDiffs) {
-        expect(entry.spread, `Non-monochrome accent detected for ${entry.name}: ${entry.rgbStr}`).toBeLessThanOrEqual(4);
       }
     };
 
@@ -240,8 +227,8 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
       const st = window.getComputedStyle(el);
       return { color: st.color, backgroundColor: st.backgroundColor };
     });
-    expect(apiPrimaryStyle.backgroundColor).toBe('rgb(250, 250, 250)');
-    expect(apiPrimaryStyle.color).toBe('rgb(9, 9, 11)');
+    expect(apiPrimaryStyle.backgroundColor).toBe('rgb(255, 255, 255)');
+    expect(apiPrimaryStyle.color).toBe('rgb(0, 0, 0)');
     await page.locator('.api-modal__close').click();
     await expect(apiModal).toBeHidden();
 
@@ -251,8 +238,8 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     await expect(qStem(page)).toBeVisible();
 
     const nextBtn = btnNext(page);
-    await expect(nextBtn).toHaveCSS('background-color', 'rgb(250, 250, 250)');
-    await expect(nextBtn).toHaveCSS('color', 'rgb(9, 9, 11)');
+    await expect(nextBtn).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(nextBtn).toHaveCSS('color', 'rgb(0, 0, 0)');
 
     await answerCurrentQuestion(page, stemMap, 'correct');
     const correctBadge = page.locator('.option-btn.is-correct .option-btn__badge').first();
@@ -320,6 +307,39 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       await expect(page.getByTestId('list-item').first()).toBeVisible();
       await assertFullLayoutAudit(page);
+    }
+  });
+
+  test('uses clean hero and stat surfaces, two dark stripe placements, and current shortcut copy', async ({ page }) => {
+    for (const theme of ['light', 'dark'] as const) {
+      await gotoRoute(page, '#/quiz');
+      await switchThemeMode(page, theme);
+      const hero = page.locator('.hero-card--quiz');
+      await expect(hero).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(26, 26, 26)');
+      await expect(hero).toContainText('1 / 0 判断、Enter 提交 / 下一题、← / → 切题');
+      await expect(hero).not.toContainText(/空格看答案|T\/F/);
+      for (const id of ['done', 'acc', 'wrong', 'fav']) {
+        await expect(page.getByTestId(`stat-${id}`)).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(38, 38, 38)');
+      }
+      const stripe = (selector: string) => page.locator(selector).evaluate((el) => {
+        const style = getComputedStyle(el, '::before');
+        return { height: style.height, background: style.backgroundImage };
+      });
+      const heroStripe = await stripe('.hero-card--quiz');
+      if (theme === 'dark') {
+        expect(heroStripe.height).toBe('2px');
+        expect(heroStripe.background).toContain('rgb(226, 39, 24)');
+        await expect(hero.locator('h1')).toHaveCSS('font-weight', '700');
+        await expect(hero.locator('.hero-subtitle')).toHaveCSS('font-weight', '300');
+        await expect(hero.locator('.hero-subtitle')).toHaveCSS('color', 'rgb(187, 187, 187)');
+      } else {
+        expect(heroStripe.background).toBe('none');
+      }
+      await assertFullLayoutAudit(page);
+      await modeCard(page, 'choice').click();
+      const progress = await stripe('.session-progress-track');
+      expect(progress.background.includes('rgb(226, 39, 24)')).toBe(theme === 'dark');
+      await quizExit(page).click();
     }
   });
 });
