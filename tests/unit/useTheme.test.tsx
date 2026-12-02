@@ -5,6 +5,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TopNav } from '../../src/components/TopNav';
+import { RightSidebar } from '../../src/components/Sidebar';
+import type { ApiConfig } from '../../src/services';
 import {
   THEME_STORAGE_KEY,
   ThemeProvider,
@@ -484,5 +486,88 @@ describe('useTheme & ThemeProvider', () => {
     expect(tokensCss).toContain('--apple-bg-canvas: #09090b;');
     expect(tokensCss).toContain('--apple-accent-solid: #fafafa;');
     expect(tokensCss).toContain('--on-solid: #09090b;');
+  });
+
+  it('mounts only mobile TopNav controls when isMobile=true and keeps theme-toggle unique inside RightSidebar', () => {
+    installMatchMediaMock(false);
+    const onOpenSidebar = vi.fn();
+    const onClose = vi.fn();
+    const onNavClick = vi.fn();
+    const emptyApiConfig: ApiConfig = {
+      provider: 'deepseek',
+      baseUrl: '',
+      apiKey: '',
+      model: 'deepseek-chat',
+      temperature: 0.3,
+      maxTokens: 1200,
+      timeoutMs: 30000,
+      storageScope: 'local',
+    };
+    root = createRoot(container);
+
+    const renderShell = (sidebarOpen: boolean, route: 'hub' | 'notes' = 'hub') => {
+      act(() => {
+        root!.render(
+          <ThemeProvider>
+            <div>
+              <TopNav
+                route={route}
+                wrongCount={2}
+                favCount={1}
+                onNavClick={onNavClick}
+                onBack={() => {}}
+                searchOpen={false}
+                onOpenSearch={() => {}}
+                isMobile
+                sidebarOpen={sidebarOpen}
+                onOpenSidebar={onOpenSidebar}
+              />
+              <RightSidebar
+                open={sidebarOpen}
+                onClose={onClose}
+                route={route}
+                wrongCount={2}
+                favCount={1}
+                onNavClick={onNavClick}
+                onOpenImport={() => {}}
+                apiConfig={emptyApiConfig}
+                onOpenApiSettings={() => {}}
+              />
+            </div>
+          </ThemeProvider>,
+        );
+      });
+    };
+
+    renderShell(false, 'notes');
+    // Mobile secondary route keeps back button visible and hides desktop nav & theme toggle
+    expect(container.querySelector('[data-testid="topnav-back-btn"]')).not.toBeNull();
+    expect(container.querySelector('.site-header .brand')).toBeNull();
+    expect(container.querySelector('[data-testid="global-search-trigger"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="right-sidebar-toggle"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="theme-toggle"]')).toHaveLength(0);
+    expect(container.querySelectorAll('[data-testid="nav-quiz"]')).toHaveLength(0);
+
+    // Open mobile sidebar -> exactly one theme-toggle and nav-quiz mounted
+    renderShell(true, 'notes');
+    expect(container.querySelectorAll('[data-testid="theme-toggle"]')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-testid="nav-quiz"]')).toHaveLength(1);
+
+    // Switching theme inside RightSidebar does not close the sidebar
+    const darkOption = container.querySelector<HTMLButtonElement>('[data-testid="theme-option-dark"]');
+    expect(darkOption).not.toBeNull();
+    act(() => {
+      darkOption!.click();
+    });
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(onClose).not.toHaveBeenCalled();
+
+    // Clicking nav item calls onNavClick and closes the sidebar
+    const quizLink = container.querySelector<HTMLAnchorElement>('[data-testid="nav-quiz"]');
+    act(() => {
+      quizLink!.click();
+    });
+    expect(onNavClick).toHaveBeenCalledWith('quiz');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

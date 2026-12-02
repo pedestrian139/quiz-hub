@@ -22,6 +22,7 @@ import {
   quizOption,
   quizProgressText,
   selectQuizFilters,
+  switchThemeMode,
   tfBtn,
   workspaceMobileBar,
 } from './helpers/selectors.ts';
@@ -415,7 +416,7 @@ test.describe('QuizSession Shortcuts, Apple HIG Polish & Mobile Thumb Bar', () =
 
     // Short mode in dark theme: check 3-col compact selfcheck, >=16px textarea, missing-key/error banners, ref answer & AI result below nav
     await page.getByTestId('quiz-exit').click();
-    await page.getByTestId('theme-option-dark').click();
+    await switchThemeMode(page, 'dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     await selectQuizFilters(page, { count: 10 });

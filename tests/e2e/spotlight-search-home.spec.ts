@@ -1,7 +1,7 @@
 import { assertNoHorizontalOverflow } from './helpers/audit';
 import { FIXTURE_BANK, seedFixtureBank } from './helpers/fixtureBank';
 import { expect, test } from './helpers/fixtures';
-import { gotoRoute, quizProgressText } from './helpers/selectors';
+import { gotoRoute, quizProgressText, switchThemeMode } from './helpers/selectors';
 import { makeEmptyStore } from './helpers/storage';
 
 const questions = [
@@ -93,8 +93,8 @@ test('contains the condensed controls, overflow menu and Spotlight in both theme
   } else {
     await expect(trigger.locator('kbd')).toBeVisible();
   }
-  for (const theme of ['light', 'dark']) {
-    await page.getByTestId(`theme-option-${theme}`).click();
+  for (const theme of ['light', 'dark'] as const) {
+    await switchThemeMode(page, theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(page.getByTestId('filter-search')).toHaveCount(0);
     await expect(page.getByTestId('btn-export-json')).toBeHidden();

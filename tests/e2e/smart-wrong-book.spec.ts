@@ -3,11 +3,14 @@ import { expect, test } from './helpers/fixtures.ts';
 import { assertFullLayoutAudit } from './helpers/audit.ts';
 import { installAuthGateway } from './helpers/authGateway.ts';
 import {
+  closeMobileSidebar,
+  ensureMobileAccountControlsVisible,
   filterOrder,
   gotoRoute,
   modeCard,
   quizOption,
   quizProgressText,
+  switchThemeMode,
 } from './helpers/selectors.ts';
 import {
   FIXTURE_BANK,
@@ -528,12 +531,15 @@ D. 哈希表
     );
 
     // Sign in as account user
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-account-input').fill('wb-sync@example.com');
     await page.getByTestId('auth-password-input').fill('password123');
     await page.getByTestId('auth-submit-btn').click();
     await expect(page.getByTestId('auth-modal')).toBeHidden();
+    await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('user-menu-trigger')).toBeVisible();
+    await closeMobileSidebar(page);
 
     // Answer a choice question wrong as the signed-in account
     await modeCard(page, 'choice').click();
@@ -642,7 +648,7 @@ D. 哈希表
     for (const mode of ['light', 'dark'] as const) {
       // 1. Empty state check in current theme
       await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/' });
-      await page.getByTestId(`theme-option-${mode}`).click();
+      await switchThemeMode(page, mode);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
 
       const emptyBadge = page.getByTestId('wb-launcher-count');
@@ -695,7 +701,7 @@ D. 哈希表
         ),
         { targetHashRoute: '#/' },
       );
-      await page.getByTestId(`theme-option-${mode}`).click();
+      await switchThemeMode(page, mode);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
 
       const activeBadge = page.getByTestId('wb-launcher-count');

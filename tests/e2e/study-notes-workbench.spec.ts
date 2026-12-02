@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { assertNoHorizontalOverflow } from './helpers/audit';
 import { FIXTURE_BANK, seedFixtureBank } from './helpers/fixtureBank';
 import { expect, test } from './helpers/fixtures';
-import { navLink } from './helpers/selectors';
+import { clickNav, switchThemeMode } from './helpers/selectors';
 import { makeEmptyStore } from './helpers/storage';
 
 const bank = { ...FIXTURE_BANK, meta: { ...FIXTURE_BANK.meta, title: '算法练习题库' } };
@@ -72,8 +72,8 @@ test('imports Markdown, navigates the outline, exports and reloads in both theme
   await expect(reader.getByRole('table')).toContainText('优先队列');
 
   const toggle = page.getByTestId('study-notes-toc-toggle');
-  for (const theme of ['light', 'dark']) {
-    await page.getByTestId(`theme-option-${theme}`).click();
+  for (const theme of ['light', 'dark'] as const) {
+    await switchThemeMode(page, theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     const content = reader.getByTestId('study-notes-content');
     await expect.poll(async () => {
@@ -129,19 +129,19 @@ test('imports a TXT file, appends Markdown, and restores the correct reader afte
   await expect(page.getByRole('heading', { name: '有序结构' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '补充考点' })).toBeVisible();
 
-  await navLink(page, 'quiz').click();
+  await clickNav(page, 'quiz');
   const bankSwitcher = page.locator('#quiz-bank-switcher');
   const bankId = await bankSwitcher.inputValue();
   await bankSwitcher.selectOption('builtin-quizhub-guide');
   await expect(bankSwitcher).toHaveValue('builtin-quizhub-guide');
-  await navLink(page, 'notes').click();
+  await clickNav(page, 'notes');
   await expect(page.getByRole('heading', { name: 'QuizHub 使用指南与功能手册' })).toBeVisible();
   await expect(page.getByRole('heading', { name: '补充考点' })).toHaveCount(0);
 
-  await navLink(page, 'quiz').click();
+  await clickNav(page, 'quiz');
   await bankSwitcher.selectOption(bankId);
   await expect(bankSwitcher).toHaveValue(bankId);
-  await navLink(page, 'notes').click();
+  await clickNav(page, 'notes');
   await expect(page.getByRole('heading', { name: '补充考点' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'QuizHub 使用指南与功能手册' })).toHaveCount(0);
 });

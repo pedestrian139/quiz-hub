@@ -5,10 +5,15 @@ import {
   answerCurrentQuestion,
   btnNext,
   btnStar,
+  closeMobileSidebar,
   gotoRoute,
+  isMobileViewport,
   modeCard,
+  openApiSettingsModal,
+  openMobileSidebar,
   qStem,
   quizExit,
+  switchThemeMode,
 } from './helpers/selectors.ts';
 import { buildQuestionStemMap, makeEmptyStore } from './helpers/storage.ts';
 
@@ -29,6 +34,7 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     // Default preference is 'system' -> light under light colorScheme
     await expect(html).toHaveAttribute('data-theme', 'light');
     await expect(html).toHaveAttribute('data-theme-mode', 'system');
+    await openMobileSidebar(page);
     await expect(systemBtn).toHaveAttribute('aria-pressed', 'true');
 
     // Live system colorScheme change updates theme when in 'system' mode
@@ -57,6 +63,7 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     // Reload preserves dark mode without FOUC fallback
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(html).toHaveAttribute('data-theme', 'dark');
+    await openMobileSidebar(page);
     await expect(page.getByTestId('theme-option-dark')).toHaveAttribute('aria-pressed', 'true');
 
     // Switch to explicit light mode and verify persistence after reload
@@ -73,6 +80,7 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(html).toHaveAttribute('data-theme', 'light');
+    await openMobileSidebar(page);
     await expect(page.getByTestId('theme-option-light')).toHaveAttribute('aria-pressed', 'true');
 
     // Return to system mode and verify OS dark/light tracking
@@ -91,13 +99,14 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
 
     for (const mode of ['light', 'dark'] as const) {
       await gotoRoute(page, '#/');
-      await page.getByTestId(`theme-option-${mode}`).click();
+      await switchThemeMode(page, mode);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
 
       for (const route of routes) {
         await gotoRoute(page, route);
         await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
         await assertFullLayoutAudit(page);
+        await openMobileSidebar(page);
 
         const switcherMetrics = await page.evaluate(() => {
           const group = document.querySelector('[data-testid="theme-toggle"]');
@@ -123,6 +132,7 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
         expect(switcherMetrics!.groupLeft).toBeGreaterThanOrEqual(0);
         expect(switcherMetrics!.groupRight).toBeLessThanOrEqual(switcherMetrics!.viewportWidth + 1);
         expect(switcherMetrics!.topSpread).toBeLessThan(4);
+        await closeMobileSidebar(page);
       }
     }
   });
@@ -131,13 +141,14 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     page,
   }) => {
     const stemMap = buildQuestionStemMap(FIXTURE_BANK);
+    const mobile = isMobileViewport(page);
 
     await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/' });
-    await page.getByTestId('theme-option-dark').click();
+    await switchThemeMode(page, 'dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     // 1. Open and audit API Settings modal in dark mode
-    await page.getByTestId('btn-api-settings').click();
+    await openApiSettingsModal(page);
     const apiModal = page.locator('.api-modal');
     await expect(apiModal).toBeVisible();
     const modalBg = await apiModal.evaluate((el) => window.getComputedStyle(el).backgroundColor);
@@ -148,13 +159,16 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
 
     // 1b. Verify monochrome solid-button contrast & zero-blue tokens in both light and dark modes
     const inspectPaletteAndButtonContrast = async (mode: 'light' | 'dark') => {
-      await page.getByTestId(`theme-option-${mode}`).click();
+      await switchThemeMode(page, mode);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
 
       const expectedBtnBg = mode === 'dark' ? 'rgb(250, 250, 250)' : 'rgb(24, 24, 27)';
       const expectedBtnFg = mode === 'dark' ? 'rgb(9, 9, 11)' : 'rgb(255, 255, 255)';
+      const selectors = mobile
+        ? ['.qi-trigger-btn', '.wb-launcher-btn']
+        : ['.qi-trigger-btn', '.wb-launcher-btn', '.auth-btn--primary'];
 
-      for (const sel of ['.qi-trigger-btn', '.wb-launcher-btn', '.auth-btn--primary']) {
+      for (const sel of selectors) {
         const locator = page.locator(sel).first();
         await expect(locator).toBeVisible();
         await expect(locator).toHaveCSS('background-color', expectedBtnBg);
@@ -187,6 +201,15 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
         expect(metrics!.ratio).toBeGreaterThanOrEqual(15);
       }
 
+      if (mobile) {
+        await openMobileSidebar(page);
+        const authPrimary = page.getByTestId('auth-open-btn');
+        await expect(authPrimary).toBeVisible();
+        await expect(authPrimary).toHaveCSS('background-color', expectedBtnBg);
+        await expect(authPrimary).toHaveCSS('color', expectedBtnFg);
+        await closeMobileSidebar(page);
+      }
+
       const tokenChannelDiffs = await page.evaluate(() => {
         const tokens = ['--apple-accent', '--apple-accent-solid', '--brand', '--brand-solid'];
         return tokens.map((name) => {
@@ -211,7 +234,7 @@ test.describe('Apple Theme Foundation & Header Layout Audit', () => {
     await inspectPaletteAndButtonContrast('dark');
 
     // Verify API modal primary save button in dark mode has dark ink on bright white surface (never white-on-white)
-    await page.getByTestId('btn-api-settings').click();
+    await openApiSettingsModal(page);
     await expect(apiModal).toBeVisible();
     const apiPrimaryStyle = await page.locator('.api-btn-primary').evaluate((el) => {
       const st = window.getComputedStyle(el);

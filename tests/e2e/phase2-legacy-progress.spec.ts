@@ -1,14 +1,27 @@
 import { expect, test } from './helpers/fixtures';
 import { installAuthGateway } from './helpers/authGateway';
 import { installMockLlm, MOCK_API_BASE } from './helpers/mockLlm';
-import { aiBtnExplain, filterOrder, gotoRoute, modeCard, navLink, quizOption } from './helpers/selectors';
+import {
+  aiBtnExplain,
+  clickNav,
+  closeMobileSidebar,
+  ensureMobileAccountControlsVisible,
+  expectApiConfiguredState,
+  filterOrder,
+  gotoRoute,
+  modeCard,
+  openApiSettingsModal,
+  quizOption,
+} from './helpers/selectors';
 import type { Page } from '@playwright/test';
 
 async function signIn(page: Page, email: string) {
   await page.getByTestId('auth-account-input').fill(email);
   await page.getByTestId('auth-password-input').fill('pass123456');
   await page.getByTestId('auth-submit-btn').click();
+  await ensureMobileAccountControlsVisible(page);
   await expect(page.getByTestId('user-menu-trigger')).toBeVisible();
+  await closeMobileSidebar(page);
 }
 
 test('restores the original built-in bank only for an account with its Phase 1 history', async ({ page }) => {
@@ -32,23 +45,27 @@ test('restores the original built-in bank only for an account with its Phase 1 h
   await gotoRoute(page, '#/');
   await expect(legacy).toHaveCount(0);
   await expect(switcher).toHaveValue('builtin-quizhub-guide');
+  await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('auth-open-btn').click();
   await signIn(page, returning);
   await expect(legacy).toContainText('335 题');
   await expect(switcher).toHaveValue('builtin-quizhub-guide');
   await switcher.selectOption('builtin-ai-intro');
-  await navLink(page, 'wrong').click();
+  await clickNav(page, 'wrong');
   await expect(page.getByTestId('list-item')).toHaveCount(1);
   await expect(page.getByTestId('list-item')).toContainText('有点模糊');
-  await navLink(page, 'fav').click();
+  await clickNav(page, 'fav');
   await expect(page.getByTestId('list-item')).toHaveCount(2);
-  await navLink(page, 'quiz').click();
+  await clickNav(page, 'quiz');
   await expect(page.getByTestId('stat-done')).toContainText('2');
 
+  await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('user-menu-trigger').click();
   await page.getByTestId('auth-logout-btn').click();
+  await closeMobileSidebar(page);
   await expect(switcher).toHaveValue('builtin-quizhub-guide');
   await expect(legacy).toHaveCount(0);
+  await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('auth-open-btn').click();
   await signIn(page, newAccount);
   await expect(switcher).toHaveValue('builtin-quizhub-guide');
@@ -64,16 +81,16 @@ test('clears the AI drawer, cached analysis and BYOK when switching accounts and
   const llm = await installMockLlm(page);
 
   await gotoRoute(page, '#/quiz');
+  await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('auth-open-btn').click();
   await signIn(page, firstEmail);
-  const settings = page.getByTestId('btn-api-settings');
-  await settings.click();
+  await openApiSettingsModal(page);
   await page.getByTestId('api-preset-custom').click();
   await page.getByTestId('api-input-baseurl').fill(MOCK_API_BASE);
   await page.getByTestId('api-input-key').fill('test-tutor-owner-key');
   await page.getByTestId('api-input-model').fill('mock-quizhub-chat');
   await page.getByTestId('api-btn-save').click();
-  await expect(settings).toHaveAttribute('data-configured', 'true');
+  await expectApiConfiguredState(page, 'true');
 
   await filterOrder(page).selectOption('seq');
   await modeCard(page, 'choice').click();
@@ -83,12 +100,15 @@ test('clears the AI drawer, cached analysis and BYOK when switching accounts and
   await expect(drawer).toContainText('核心考点');
   await expect.poll(() => gateway.getCloudProgress(firstEmail, 'builtin-quizhub-guide')?.store.aiExplanations?.['qh-guide-choice-01']?.content).toContain('核心考点');
   llm.clear();
+  await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('user-menu-trigger').click();
   await page.getByTestId('auth-switch-account-btn').click();
   await signIn(page, 'tutor-other@example.com');
+  await ensureMobileAccountControlsVisible(page);
   await expect(page.getByTestId('user-menu-trigger')).toHaveAccessibleName('另一位用户');
+  await closeMobileSidebar(page);
   await expect(drawer).toHaveCount(0);
-  await expect(settings).toHaveAttribute('data-configured', 'false');
+  await expectApiConfiguredState(page, 'false');
   await filterOrder(page).selectOption('seq');
   await modeCard(page, 'choice').click();
   await aiBtnExplain(page).click();
@@ -96,9 +116,12 @@ test('clears the AI drawer, cached analysis and BYOK when switching accounts and
   await expect(drawer).not.toContainText('核心考点');
   expect(llm.requests).toHaveLength(0);
 
+  await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('user-menu-trigger').click();
   await page.getByTestId('auth-logout-btn').click();
-  await expect(drawer).toHaveCount(0);
-  await expect(settings).toHaveAttribute('data-configured', 'false');
+  await ensureMobileAccountControlsVisible(page);
   await expect(page.getByTestId('auth-open-btn')).toBeVisible();
+  await closeMobileSidebar(page);
+  await expect(drawer).toHaveCount(0);
+  await expectApiConfiguredState(page, 'false');
 });

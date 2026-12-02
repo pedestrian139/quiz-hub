@@ -1,7 +1,22 @@
 import { expect, test } from './helpers/fixtures';
 import { assertFullLayoutAudit } from './helpers/audit';
 import { installAuthGateway } from './helpers/authGateway';
-import { filterOrder, gotoRoute, modeCard, navLink, quizOption, quizProgressText, statCard } from './helpers/selectors';
+import {
+  clickNav,
+  closeMobileSidebar,
+  ensureMobileAccountControlsVisible,
+  expectApiConfiguredState,
+  filterOrder,
+  gotoRoute,
+  isMobileViewport,
+  modeCard,
+  openApiSettingsModal,
+  openMobileSidebar,
+  quizOption,
+  quizProgressText,
+  statCard,
+  switchThemeMode,
+} from './helpers/selectors';
 import { BUILTIN_GUIDE_BANK_ID } from './helpers/fixtureBank';
 
 const authDisabled = process.env.PW_AUTH_DISABLED === '1';
@@ -12,6 +27,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
 
   test('validates email-only accounts, password visibility and OTP format', async ({ page }) => {
     await gotoRoute(page, 'hub');
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await expect(page.getByTestId('auth-tab-login')).toHaveAttribute('aria-selected', 'true');
     await page.getByTestId('auth-tab-register').click();
@@ -54,6 +70,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
   test('registers with email OTP, activates unconfirmed account, persists session and rejects duplicate signup', async ({ page, healthTrap }) => {
     await installAuthGateway(page);
     await gotoRoute(page, 'hub');
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-tab-register').click();
     await page.getByTestId('auth-account-input').fill('learner@example.com');
@@ -86,9 +103,11 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await page.getByTestId('auth-otp-input').fill('123456');
     await page.getByTestId('auth-submit-btn').click();
     await expect(page.getByTestId('auth-modal')).toBeHidden();
+    await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('auth-sync-status')).toHaveText('账号已登录');
 
     await page.reload();
+    await ensureMobileAccountControlsVisible(page);
     const trigger = page.getByTestId('user-menu-trigger');
     await expect(trigger).toContainText('学习者');
     const credentialStorage = await page.evaluate(() => ({
@@ -104,9 +123,11 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
 
     await page.getByTestId('auth-switch-account-btn').click();
     await page.getByTestId('auth-modal-close').click();
+    await ensureMobileAccountControlsVisible(page);
     await expect(trigger).toContainText('学习者');
     await trigger.click();
     await page.getByTestId('auth-logout-btn').click();
+    await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('auth-open-btn')).toBeVisible();
 
     await page.getByTestId('auth-open-btn').click();
@@ -122,6 +143,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     const gateway = await installAuthGateway(page);
     gateway.addAccount('otpuser@example.com', 'secret123', '验证码用户');
     await gotoRoute(page, 'hub');
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-login-method-otp').click();
 
@@ -145,6 +167,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await page.getByTestId('auth-otp-input').fill('246810');
     await page.getByTestId('auth-submit-btn').click();
     await expect(page.getByTestId('auth-modal')).toBeHidden();
+    await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('user-menu-trigger')).toContainText('验证码用户');
   });
 
@@ -153,6 +176,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await installAuthGateway(page);
     await gotoRoute(page, 'hub');
 
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-tab-register').click();
     await page.getByTestId('auth-account-input').fill('resend@example.com');
@@ -175,6 +199,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
 
     // Reopen modal in OTP login for the same email: 60s cooldown persists and cannot be bypassed
     await page.getByTestId('auth-modal-close').click();
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-login-method-otp').click();
     await page.getByTestId('auth-account-input').fill('resend@example.com');
@@ -217,8 +242,10 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await expect(page.getByTestId('auth-modal')).toBeHidden();
 
     // Logout, request login OTP, fast-forward past 5 minutes -> displays expired warning + enabled "重发验证码"
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('user-menu-trigger').click();
     await page.getByTestId('auth-logout-btn').click();
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-login-method-otp').click();
     await page.getByTestId('auth-account-input').fill('resend@example.com');
@@ -250,8 +277,10 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     gateway.allowImports(false);
     await gotoRoute(page, 'hub');
     await page.evaluate((store) => localStorage.setItem('ai-intro-quiz-v1', JSON.stringify(store)), progress);
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-guest-login-btn').click();
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-guest-mode-btn').click();
     await page.getByTestId('auth-upgrade-to-login').click();
     await expect(page.getByRole('heading', { name: '登录已有账号并同步进度' })).toBeVisible();
@@ -259,6 +288,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await page.getByTestId('auth-password-input').fill('existing-password');
     healthTrap.expectHttpError('http://127.0.0.1:49391/functions/v1/user-data', 503);
     await page.getByTestId('auth-submit-btn').click();
+    await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('user-menu-trigger')).toHaveAccessibleName('老学员');
     await expect(page.getByTestId('auth-sync-status')).toHaveText('同步待重试');
     expect(gateway.imports[0]).toMatchObject({ ownerId: existing.user_id, progress: [{ bankId: 'builtin-ai-intro', store: progress }] });
@@ -282,35 +312,44 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
       await page.getByTestId('auth-password-input').fill(account.password);
       await page.getByTestId('auth-submit-btn').click();
       await expect(page.getByTestId('auth-modal')).toBeHidden();
+      await ensureMobileAccountControlsVisible(page);
       await expect(trigger).toHaveAccessibleName(account.nickname);
     }
     async function switchAccount(account: ReturnType<typeof gateway.addAccount>) {
+      await ensureMobileAccountControlsVisible(page);
       await trigger.click();
       await page.getByTestId('auth-switch-account-btn').click();
       await signIn(account);
     }
     await gotoRoute(page, 'quiz');
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await signIn(first);
+    await closeMobileSidebar(page);
     await modeCard(page, 'choice').click();
     const star = page.getByTestId('btn-star');
     await star.click();
     await expect(star).toHaveClass(/is-starred/);
 
     await switchAccount(second);
+    await closeMobileSidebar(page);
     await expect(star).toHaveCount(0);
     await expect(statCard(page, 'fav')).toContainText('0');
+    await ensureMobileAccountControlsVisible(page);
     await trigger.click();
     const sync = page.getByTestId('auth-sync-btn');
     await sync.click();
     await expect(sync).toBeEnabled();
     expect(gateway.imports).toEqual([]);
     await trigger.click();
+    await closeMobileSidebar(page);
     await modeCard(page, 'choice').click();
     await expect(star).not.toHaveClass(/is-starred/);
 
     await switchAccount(first);
+    await closeMobileSidebar(page);
     await expect(statCard(page, 'fav')).toContainText('1');
+    await ensureMobileAccountControlsVisible(page);
     await trigger.click();
     await sync.click();
     await expect.poll(() => gateway.imports.length).toBe(1);
@@ -326,13 +365,14 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
         JSON.stringify({ apiKey: 'sk-cloud-secret-7777', storageScope: 'session' }));
     }, account.user_id);
 
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-account-input').fill('apicloud@example.com');
     await page.getByTestId('auth-password-input').fill('pass123456');
     await page.getByTestId('auth-submit-btn').click();
     await expect(page.getByTestId('auth-modal')).toBeHidden();
 
-    await page.getByTestId('btn-api-settings').click();
+    await openApiSettingsModal(page);
     await expect(page.getByTestId('api-storage-status')).toContainText('旧版浏览器配置');
     await expect(page.getByTestId('api-scope-cloud')).toBeChecked();
     await expect(page.getByTestId('api-input-key')).toHaveValue('sk-cloud-secret-7777');
@@ -348,7 +388,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
 
     await expect(page.getByTestId('api-settings-modal')).toBeHidden();
     await expect.poll(() => gateway.apiSaveCalls.length).toBe(1);
-    await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'true');
+    await expectApiConfiguredState(page, 'true');
 
     // Plaintext cloud API key must NEVER be written to localStorage or sessionStorage
     const leaked = await page.evaluate(() => ({
@@ -359,15 +399,17 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
 
     // Refresh restores decrypted config cleanly into memory
     await page.reload();
-    await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'true');
-    await page.getByTestId('btn-api-settings').click();
+    await expectApiConfiguredState(page, 'true');
+    await openApiSettingsModal(page);
     await expect(page.getByTestId('api-storage-status')).toContainText('已加密同步至云端');
     await expect(page.getByTestId('api-input-key')).toHaveValue('sk-cloud-secret-7777');
     await page.getByTestId('api-settings-close').click();
 
     // Logout purges in-memory API config
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('user-menu-trigger').click();
     await page.getByTestId('auth-logout-btn').click();
+    await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('auth-open-btn')).toBeVisible();
     await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'false');
 
@@ -376,15 +418,15 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await page.getByTestId('auth-account-input').fill('apicloud@example.com');
     await page.getByTestId('auth-password-input').fill('pass123456');
     await page.getByTestId('auth-submit-btn').click();
-    await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'true');
+    await expectApiConfiguredState(page, 'true');
 
-    await page.getByTestId('btn-api-settings').click();
+    await openApiSettingsModal(page);
     await page.getByTestId('api-scope-session').click();
     await page.getByTestId('api-input-key').fill('sk-tab-session-9999');
     await page.getByTestId('api-btn-save').click();
     expect(gateway.apiSaveCalls).toHaveLength(1);
 
-    await page.getByTestId('btn-api-settings').click();
+    await openApiSettingsModal(page);
     await expect(page.getByTestId('api-storage-status')).toContainText('仅当前标签页有效');
     await expect(page.getByTestId('api-input-key')).toHaveValue('sk-tab-session-9999');
 
@@ -395,7 +437,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await page.getByTestId('api-settings-close').click();
 
     await page.reload();
-    await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'false');
+    await expectApiConfiguredState(page, 'false');
   });
 
   test('syncs banks and progress in real time, restores after clearing local caches, and resolves 40001 conflicts', async ({ page, healthTrap }) => {
@@ -403,6 +445,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     gateway.addAccount('syncreader@example.com', 'pass123456', '同步同学');
     await gotoRoute(page, 'quiz');
 
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-account-input').fill('syncreader@example.com');
     await page.getByTestId('auth-password-input').fill('pass123456');
@@ -481,7 +524,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
       aiExplanations: { 'qh-guide-choice-02': { content: '另一台设备保存的解析' } },
     });
 
-    await navLink(page, 'quiz').click();
+    await clickNav(page, 'quiz');
     await expect(statCard(page, 'fav')).toContainText('3');
 
     // Delete custom bank and confirm deletion persists after reload
@@ -497,8 +540,10 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     const gateway = await installAuthGateway(page);
     await gotoRoute(page, 'hub');
     await page.evaluate((store) => localStorage.setItem('ai-intro-quiz-v1', JSON.stringify(store)), progress);
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-guest-login-btn').click();
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-guest-mode-btn').click();
     await page.getByTestId('auth-account-input').fill('upgraded@example.com');
     await page.getByTestId('auth-nickname-input').fill('升级学员');
@@ -511,6 +556,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await page.getByTestId('auth-submit-btn').click();
 
     await expect(page.getByTestId('auth-modal')).toBeHidden();
+    await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('auth-sync-status')).toHaveText('游客数据已同步');
     expect(gateway.imports[0]).toMatchObject({
       ownerId: expect.stringMatching(/^[a-f0-9-]{36}$/),
@@ -525,6 +571,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await gotoRoute(page, 'quiz');
     await modeCard(page, 'choice').click();
     await expect(quizProgressText(page)).toContainText('1 /');
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     const modal = page.getByTestId('auth-modal');
     await expect(modal).toBeVisible();
@@ -539,7 +586,10 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await expect(quizProgressText(page)).toContainText('1 /');
     await page.keyboard.press('Escape');
     await expect(modal).toBeHidden();
-    await expect(page.getByTestId('auth-open-btn')).toBeFocused();
+    const expectedTrigger = isMobileViewport(page)
+      ? page.getByTestId('right-sidebar-toggle')
+      : page.getByTestId('auth-open-btn');
+    await expect(expectedTrigger).toBeFocused();
   });
 
   test('passes Light/Dark layout audit and mobile input sizing for AuthModal', async ({ page }) => {
@@ -547,9 +597,10 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await gotoRoute(page, 'hub');
 
     for (const theme of ['light', 'dark'] as const) {
-      await page.getByTestId(`theme-option-${theme}`).click();
+      await switchThemeMode(page, theme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
+      await ensureMobileAccountControlsVisible(page);
       await page.getByTestId('auth-open-btn').click();
       const modal = page.getByTestId('auth-modal');
       await expect(modal).toBeVisible();
@@ -585,15 +636,18 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
 test('without Supabase configuration shows a local guest option and no credential form', async ({ page }) => {
   test.skip(!authDisabled, 'Run with PW_AUTH_DISABLED=1');
   await gotoRoute(page, 'hub');
+  await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('auth-open-btn').click();
   await expect(page.getByTestId('auth-unavailable')).toContainText('尚未配置');
   await expect(page.getByTestId('auth-account-input')).toHaveCount(0);
   await page.getByTestId('auth-guest-login-btn').click();
+  await ensureMobileAccountControlsVisible(page);
   await expect(page.getByTestId('auth-guest-mode-btn')).toBeVisible();
   await expect(page.getByTestId('auth-sync-status')).toHaveCount(0);
 
   const otherTab = await page.context().newPage();
   await gotoRoute(otherTab, 'hub');
+  await ensureMobileAccountControlsVisible(otherTab);
   await expect(otherTab.getByTestId('auth-guest-mode-btn')).toBeVisible();
   await otherTab.evaluate(() => localStorage.removeItem('quizhub-v2:guest'));
   await expect(page.getByTestId('auth-open-btn')).toBeVisible();

@@ -26,6 +26,9 @@ interface TopNavProps {
   onBack: () => void;
   searchOpen: boolean;
   onOpenSearch: () => void;
+  isMobile?: boolean;
+  sidebarOpen?: boolean;
+  onOpenSidebar?: () => void;
 }
 
 const THEME_OPTIONS: Array<{
@@ -38,13 +41,88 @@ const THEME_OPTIONS: Array<{
   { value: 'dark', label: '深色主题', icon: 'moon' },
 ];
 
-export function TopNav({ route, wrongCount, favCount, onNavClick, onBack, searchOpen, onOpenSearch }: TopNavProps) {
+export function TopNav({
+  route,
+  wrongCount,
+  favCount,
+  onNavClick,
+  onBack,
+  searchOpen,
+  onOpenSearch,
+  isMobile = false,
+  sidebarOpen = false,
+  onOpenSidebar,
+}: TopNavProps) {
   const { theme, setTheme } = useTheme();
   const showBack = route !== 'hub';
   const searchShortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl+K';
 
   const badgeFor = (r: Route): number =>
     r === 'wrong' ? wrongCount : r === 'fav' ? favCount : 0;
+
+  if (isMobile) {
+    return (
+      <header className="site-header site-header--mobile">
+        <div
+          className={`site-header__inner site-header__inner--mobile${showBack ? ' site-header__inner--back' : ''}`}
+        >
+          <div className="site-header__start">
+            {showBack ? (
+              <button
+                type="button"
+                className="topnav-back"
+                data-testid="topnav-back-btn"
+                aria-label="返回上一页"
+                onClick={onBack}
+              >
+                <Icon name="chevronLeft" size={18} />
+                <span>返回</span>
+              </button>
+            ) : (
+              <div className="brand">
+                <span className="brand__logo" aria-hidden="true">
+                  QH
+                </span>
+                <span className="brand__text">
+                  <span className="brand__title">QuizHub</span>
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="site-header__tools site-header__tools--mobile">
+            <button
+              type="button"
+              data-testid="global-search-trigger"
+              className="spotlight-trigger spotlight-trigger--icon"
+              aria-label="搜索题目"
+              aria-keyshortcuts="Meta+K Control+K"
+              aria-haspopup="dialog"
+              aria-expanded={searchOpen}
+              aria-controls={searchOpen ? 'spotlight-search' : undefined}
+              onClick={onOpenSearch}
+            >
+              <Icon name="search" size={17} />
+            </button>
+
+            <button
+              type="button"
+              data-testid="right-sidebar-toggle"
+              data-auth-dialog-trigger
+              className="topnav-menu-btn"
+              aria-label="打开菜单"
+              aria-haspopup="dialog"
+              aria-expanded={sidebarOpen}
+              aria-controls={sidebarOpen ? 'mobile-right-sidebar' : undefined}
+              onClick={onOpenSidebar}
+            >
+              <Icon name="menu" size={18} />
+            </button>
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="site-header">
