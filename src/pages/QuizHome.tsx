@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import type { HomeStats, QuestionType, UserStore } from '../types/quiz';
+import { getAccuracyTone } from '../core/questionUtils';
 import { computeModeStats } from '../core/quizEngine';
 import type { BankViewModel } from '../utils/bankCatalog';
 import type { ImportModalTab } from '../utils/BankLibraryContext';
@@ -53,7 +54,7 @@ const MODE_CARDS: ModeCardDef[] = [
   {
     mode: 'short',
     title: '简答题',
-    subtitle: '对照标准参考答案与采分要点，三级掌握度自我评估',
+    subtitle: '支持自主作答 AI 对照采分点批改，或展开参考答案三级自评',
     badgeTone: 'warn',
     icon: 'fileText',
   },
@@ -100,6 +101,7 @@ export function QuizHome({
 }: QuizHomeProps) {
   const { bank, questions, chapters, counts } = viewModel;
   const matchingCounts = useMemo(() => matchingModes(questions, filters), [questions, filters]);
+  const accuracyTone = getAccuracyTone(stats.accuracyPct, stats.practicedCount);
 
   const modeStatsMap = useMemo(() => {
     return {
@@ -154,10 +156,14 @@ export function QuizHome({
             <strong className="stat-card__value">{stats.practicedCount}</strong>
             <span className="stat-card__hint">总题库 {stats.totalCount} 题</span>
           </div>
-          <div data-testid="stat-acc" className="stat-card">
+          <div data-testid="stat-acc" data-accuracy-tone={accuracyTone} className="stat-card">
             <span className="stat-card__label">总正确率</span>
-            <strong className="stat-card__value">
-              {stats.accuracyPct === null ? '—' : `${stats.accuracyPct}%`}
+            <strong
+              data-testid="stat-acc-value"
+              data-accuracy-tone={accuracyTone}
+              className="stat-card__value accuracy-value"
+            >
+              {stats.practicedCount === 0 || stats.accuracyPct === null ? '—' : `${stats.accuracyPct}%`}
             </strong>
             <span className="stat-card__hint">
               {stats.practicedCount > 0 ? `答对 ${stats.correctCount} 题` : '答题后自动统计'}

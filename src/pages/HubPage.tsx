@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { HomeStats, UserStore } from '../types/quiz';
-import { getOriginLabel } from '../core/questionUtils';
+import { getAccuracyTone, getOriginLabel } from '../core/questionUtils';
 import { computeHomeStats } from '../core/quizEngine';
 import {
   NOTES,
@@ -43,7 +43,7 @@ function accuracyTone(pct: number | null): 'none' | 'ok' | 'brand' | 'warn' | 'b
   if (pct === null) return 'none';
   if (pct >= 85) return 'ok';
   if (pct >= 70) return 'brand';
-  if (pct >= 55) return 'warn';
+  if (pct >= 60) return 'warn';
   return 'bad';
 }
 
@@ -59,7 +59,9 @@ export function HubPage({
 }: HubPageProps) {
   const { bank, counts, chapters, questions } = viewModel;
   const usesGuideHandbook = activeBankId === BUILTIN_GUIDE_BANK_ID;
-  const accuracyLabel = stats.accuracyPct === null ? '—' : `${stats.accuracyPct}%`;
+  const hubAccuracyTone = getAccuracyTone(stats.accuracyPct, stats.practicedCount);
+  const accuracyLabel =
+    stats.practicedCount === 0 || stats.accuracyPct === null ? '—' : `${stats.accuracyPct}%`;
   const overallCoverage =
     stats.totalCount > 0 ? Math.round((stats.practicedCount / stats.totalCount) * 100) : 0;
 
@@ -169,7 +171,10 @@ export function HubPage({
             </span>
             <span className="hub-card__sep" aria-hidden="true">·</span>
             <span>
-              正确率 <strong>{accuracyLabel}</strong>
+              正确率{' '}
+              <strong className="accuracy-value" data-accuracy-tone={hubAccuracyTone}>
+                {accuracyLabel}
+              </strong>
             </span>
             <span className="hub-card__sep" aria-hidden="true">·</span>
             <span>
@@ -231,7 +236,16 @@ export function HubPage({
               <strong>
                 已覆盖 {stats.practicedCount} / {stats.totalCount}
               </strong>
-              <span>总正确率 {accuracyLabel}</span>
+              <span>
+                总正确率{' '}
+                <strong
+                  data-testid="hub-acc-value"
+                  className="accuracy-value"
+                  data-accuracy-tone={hubAccuracyTone}
+                >
+                  {accuracyLabel}
+                </strong>
+              </span>
             </span>
           </div>
         </div>

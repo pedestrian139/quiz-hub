@@ -1358,3 +1358,75 @@ a:focus-visible,
     display: none !important;
   }
 }
+
+/* Accuracy Semantic Tiers (Light Apple / Dark BMW high contrast, numbers only) */
+.stat-card__value.accuracy-value[data-accuracy-tone='empty'],
+.accuracy-value[data-accuracy-tone='empty'] {
+  color: var(--apple-text-tertiary);
+}
+
+.stat-card__value.accuracy-value[data-accuracy-tone='excellent'],
+.accuracy-value[data-accuracy-tone='excellent'] {
+  color: var(--accuracy-excellent);
+}
+
+.stat-card__value.accuracy-value[data-accuracy-tone='good'],
+.accuracy-value[data-accuracy-tone='good'] {
+  color: var(--accuracy-good);
+}
+
+.stat-card__value.accuracy-value[data-accuracy-tone='fair'],
+.accuracy-value[data-accuracy-tone='fair'] {
+  color: var(--accuracy-fair);
+}
+
+.stat-card__value.accuracy-value[data-accuracy-tone='low'],
+.accuracy-value[data-accuracy-tone='low'] {
+  color: var(--accuracy-low);
+}
+
+/* Answer Sheet Early Finish Footer */
+.answer-sheet-card__foot {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--apple-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.answer-sheet-card__summary {
+  font-size: 13px;
+  color: var(--apple-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Dark Mode Placeholder & Anti-Double-Graying Contrast Lift */
+input::placeholder,
+textarea::placeholder {
+  opacity: 1;
+}
+
+[data-theme='dark'] input::placeholder,
+[data-theme='dark'] textarea::placeholder {
+  color: var(--apple-text-tertiary);
+  opacity: 1;
+}
+
+[data-theme='dark']
+  :is(
+    .session-timer,
+    .pill--neutral,
+    .pill--subtle,
+    [data-testid='btn-star']:not(.is-starred),
+    .btn--ghost:not(:disabled)
+  ) {
+  color: var(--apple-text-secondary);
+  opacity: 1;
+}
+
+[data-theme='dark'] .selfcheck-btn.is-active .selfcheck-btn__hint {
+  opacity: 1;
+}

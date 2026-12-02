@@ -1,3 +1,4 @@
+import { sanitizeQuestionNote } from '../../core/questionUtils';
 import type { ChapterMeta, Question, QuestionType } from '../../types/quiz';
 import { computeV1BankCounts } from '../bankCatalog';
 import type { BankRecord, DraftQuestion, ImportIssue, ImportSourceFormat } from '../quizImportTypes';
@@ -726,7 +727,7 @@ export function finalizeDraftsToBank(
     }
 
     const seq = String(idx + 1).padStart(3, '0');
-    const formatNote = d.sourceNote || formatSourceFormatLabel(d.sourceFormat);
+    const formatNote = sanitizeQuestionNote(d.sourceNote);
     const cleanedExplanation = cleanText(d.explanation);
     const cleanedAiAnalysis = cleanText(d.aiAnalysis);
 
@@ -796,7 +797,7 @@ function stripLeadingChapterPrefix(title: string): string {
 export function appendDraftsToBank(
   existingBank: BankRecord,
   drafts: DraftQuestion[],
-  meta?: { sourceFormat?: ImportSourceFormat | 'manual' },
+  _meta?: { sourceFormat?: ImportSourceFormat | 'manual' },
 ): BankRecord {
   const validDrafts = drafts
     .map(validateDraftQuestion)
@@ -930,7 +931,7 @@ export function appendDraftsToBank(
       normalizedAnswer = cleanText(d.answer);
     }
 
-    const formatNote = d.sourceNote || formatSourceFormatLabel(meta?.sourceFormat ?? d.sourceFormat);
+    const formatNote = sanitizeQuestionNote(d.sourceNote);
     const cleanedExplanation = cleanText(d.explanation);
     const cleanedAiAnalysis = cleanText(d.aiAnalysis);
 

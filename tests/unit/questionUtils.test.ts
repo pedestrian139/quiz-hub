@@ -2,13 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   formatAnswerText,
   formatElapsed,
+  getAccuracyTone,
   getOptionLabel,
   getOriginLabel,
   getQuestionAiExplanation,
   getTypeLabel,
   isObjectiveQuestion,
+  sanitizeQuestionNote,
 } from '../../src/core/questionUtils';
 import type { Question, UserStore } from '../../src/types/quiz';
+import { finalizeDraftsToBank } from '../../src/utils/importers/normalize';
 import { MOCK_QUESTIONS } from './fixtures/mockBank';
 
 describe('questionUtils', () => {
@@ -113,5 +116,119 @@ describe('questionUtils', () => {
         explain: undefined as unknown as string,
       }),
     ).toBe('');
+  });
+
+  it('QU-08: getAccuracyTone classifies unanswered and 85/70/60 accuracy thresholds accurately', () => {
+    expect(getAccuracyTone(null, 0)).toBe('empty');
+    expect(getAccuracyTone(null, 5)).toBe('empty');
+    expect(getAccuracyTone(0, 0)).toBe('empty');
+    expect(getAccuracyTone(100, 0)).toBe('empty');
+
+    expect(getAccuracyTone(0, 1)).toBe('low');
+    expect(getAccuracyTone(50, 2)).toBe('low');
+    expect(getAccuracyTone(59, 10)).toBe('low');
+
+    expect(getAccuracyTone(60, 10)).toBe('fair');
+    expect(getAccuracyTone(69, 10)).toBe('fair');
+
+    expect(getAccuracyTone(70, 10)).toBe('good');
+    expect(getAccuracyTone(84, 10)).toBe('good');
+
+    expect(getAccuracyTone(85, 10)).toBe('excellent');
+    expect(getAccuracyTone(100, 10)).toBe('excellent');
+  });
+
+  it('QU-09: sanitizeQuestionNote strips boilerplate import-channel notes and placeholders while keeping genuine teaching notes', () => {
+    const dirtyNotes = [
+      'JSON 导入',
+      'json导入',
+      '  JSON 导入  ',
+      '来源格式：JSON 导入',
+      '补充说明：Excel 导入',
+      'CSV/TSV 导入',
+      'Word 导入',
+      'TXT 导入',
+      '文本导入',
+      'Markdown 导入',
+      'MD 导入',
+      'AI 洗题',
+      'AI 智能洗题',
+      'AI 洗题（含 AI 推断答案）',
+      '批量导入',
+      '手动导入',
+      '手动录入',
+      '本地导入',
+      '文件导入',
+      '内置题库',
+      '默认题库',
+      '无',
+      '暂无',
+      '暂无说明',
+      'N/A',
+      'null',
+      'undefined',
+      '',
+      '   ',
+      null,
+      undefined,
+    ];
+    for (const note of dirtyNotes) {
+      expect(sanitizeQuestionNote(note)).toBeNull();
+    }
+
+    expect(sanitizeQuestionNote('注意区分过拟合与欠拟合')).toBe('注意区分过拟合与欠拟合');
+    expect(sanitizeQuestionNote('  详见教材 p.44 定理 2.1  ')).toBe('详见教材 p.44 定理 2.1');
+    expect(sanitizeQuestionNote('题库原答案判定为对(t)；实际在技术伦理与安全上需审慎监管')).toBe(
+      '题库原答案判定为对(t)；实际在技术伦理与安全上需审慎监管',
+    );
+  });
+
+  it('QU-10: finalizeDraftsToBank never writes channel boilerplate into source.note while preserving real notes', () => {
+    const bank = finalizeDraftsToBank(
+      [
+        {
+          tempId: 'd1',
+          sourceLoc: '第 1 项',
+          sourceFormat: 'json',
+          type: 'choice',
+          chapter: 1,
+          chapterName: '第 1 章',
+          stem: 'JSON 渠道备注应被拦截？',
+          options: ['正确', '错误'],
+          answer: 0,
+          rawAnswer: 'A',
+          explain: '解析',
+          keyPoints: [],
+          tags: [],
+          sourceRef: '#1',
+          sourceNote: 'JSON 导入',
+          issues: [],
+          included: true,
+        },
+        {
+          tempId: 'd2',
+          sourceLoc: '第 2 项',
+          sourceFormat: 'json',
+          type: 'choice',
+          chapter: 1,
+          chapterName: '第 1 章',
+          stem: '真实教学备注应保留？',
+          options: ['正确', '错误'],
+          answer: 0,
+          rawAnswer: 'A',
+          explain: '解析',
+          keyPoints: [],
+          tags: [],
+          sourceRef: '#2',
+          sourceNote: '注意边界条件推导（教材 p.44）',
+          issues: [],
+          included: true,
+        },
+      ],
+      { name: '测试写入隔离', sourceFormat: 'json' },
+    );
+
+    expect(bank.questions[0]?.source.note).toBeUndefined();
+    expect(bank.questions[1]?.source.note).toBe('注意边界条件推导（教材 p.44）');
   });
 });
