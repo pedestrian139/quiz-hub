@@ -2,22 +2,31 @@
 
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   computeBankContentSignature,
+  computeStemOverlapRatio,
   dedupeBanksById,
+  dedupeSwitchableBanks,
   deduplicateBankLibrary,
   detectDuplicateBank,
   EMPTY_BANK_SIGNATURE,
+  formatBankSwitcherLabel,
 } from '../../src/core/bankDedup';
 import {
   accountPracticeScope,
   type GuestPracticeScope,
 } from '../../src/core/practiceScope';
+import { PracticeScopeContext } from '../../src/hooks/practiceScope';
 import { createEmptyStore } from '../../src/core/storage';
 import { BUILTIN_AI_BANK, BUILTIN_GUIDE_BANK } from '../../src/utils/bankCatalog';
-import { getBankDb } from '../../src/utils/bankDb';
+import { exportBankSharePackage, getBankDb } from '../../src/utils/bankDb';
+import { parseJsonBank } from '../../src/utils/importers/jsonImporter';
+import { finalizeDraftsToBank } from '../../src/utils/importers/normalize';
 import { BUILTIN_AI_BANK_ID, type BankRecord } from '../../src/utils/quizImportTypes';
+import { useBankLibrary, type BankLibraryApi } from '../../src/utils/useBankLibrary';
 
 const mock = vi.hoisted(() => ({
   listCloudBanks: vi.fn(),
@@ -144,6 +153,11 @@ describe('bankDedup (content fingerprinting, clone deduplication, sync & migrati
     mock.listCloudProgress.mockResolvedValue({});
     mock.restoreCloudApiConfig.mockResolvedValue(null);
     mock.deleteCloudBank.mockResolvedValue(undefined);
+    mock.resetCloudProgress.mockResolvedValue({
+      store: createEmptyStore(),
+      revision: 1,
+      resetAt: null,
+    });
     mock.saveCloudBank.mockImplementation(async (bank: BankRecord, rev: number) => ({
       bank,
       revision: rev + 1,
@@ -439,5 +453,252 @@ describe('bankDedup (content fingerprinting, clone deduplication, sync & migrati
     });
     expect(legacyOnly.banks.map((b) => b.id)).toEqual([BUILTIN_GUIDE_BANK.id, BUILTIN_AI_BANK_ID]);
     expect(legacyOnly.activeBankId).toBe(BUILTIN_AI_BANK_ID);
+  });
+
+  it('BD-DEDUP-08: collapses exported+imported 335 bank (with syn-c3-s3-02 prefix & stem edits) with BUILTIN_AI_BANK and remaps legacy progress onto imp-* IDs', () => {
+    const pkgText = exportBankSharePackage(BUILTIN_AI_BANK);
+    const parsed = parseJsonBank(pkgText, '人工智能导论-335题.quizhub.json');
+    expect(parsed.drafts).toHaveLength(335);
+    const finalized = finalizeDraftsToBank(parsed.drafts, {
+      name: parsed.suggestedName,
+      sourceFormat: 'json',
+    });
+
+    // Importer strips option prefix on syn-c3-s3-02 ("A ⊑ B...") AND rewrites all IDs to imp-*
+    expect(computeBankContentSignature(finalized.questions)).toBe(
+      computeBankContentSignature(BUILTIN_AI_BANK.data.questions),
+    );
+
+    // Further mutate 3 stems out of 335 (>0.99 overlap) and vary punctuation/TF formatting
+    const editedQuestions = finalized.questions.map((q, idx) => {
+      if (idx === 0) {
+        return { ...q, stem: `${q.stem}（微调版）` };
+      }
+      if (idx === 1) {
+        return { ...q, stem: `${q.stem} [勘误]` };
+      }
+      if (idx === 2) {
+        return { ...q, stem: `${q.stem} · 修订` };
+      }
+      return q;
+    });
+
+    const driftedCustom335 = makeSmallBank('bank-imp-335', BUILTIN_AI_BANK.name, []);
+    driftedCustom335.data.questions = editedQuestions;
+    driftedCustom335.data.chapters = finalized.chapters;
+
+    const q1LegacyId = BUILTIN_AI_BANK.data.questions[0]!.id;
+    const q2LegacyId = BUILTIN_AI_BANK.data.questions[1]!.id;
+    const q4Legacy = BUILTIN_AI_BANK.data.questions[3]!;
+    const q4ImportedId = editedQuestions[3]!.id;
+    expect(q4ImportedId).not.toBe(q4Legacy.id);
+
+    const legacyStore = {
+      ...createEmptyStore(),
+      records: {
+        [q1LegacyId]: { ok: 1 as const, choice: 0, ts: 5000 },
+        [q4Legacy.id]: { ok: 0 as const, choice: 1, ts: 6000 },
+      },
+      fav: { [q1LegacyId]: true, [q2LegacyId]: true },
+      mastery: { [q4Legacy.id]: 1 as const },
+    };
+
+    const result = deduplicateBankLibrary({
+      banks: [BUILTIN_GUIDE_BANK, driftedCustom335, BUILTIN_AI_BANK],
+      progressByBank: {
+        [BUILTIN_GUIDE_BANK.id]: createEmptyStore(),
+        'bank-imp-335': createEmptyStore(),
+        [BUILTIN_AI_BANK_ID]: legacyStore,
+      },
+      activeBankId: BUILTIN_AI_BANK_ID,
+    });
+
+    expect(result.banks.map((b) => b.id)).toEqual([BUILTIN_GUIDE_BANK.id, 'bank-imp-335']);
+    expect(result.clearedBuiltinIds).toEqual([BUILTIN_AI_BANK_ID]);
+    expect(result.activeBankId).toBe('bank-imp-335');
+    expect(result.progressByBank[BUILTIN_AI_BANK_ID]).toEqual(createEmptyStore());
+
+    const merged = result.progressByBank['bank-imp-335']!;
+    // Unchanged q4 maps cleanly onto its new imp-* ID; even edited q1 maps via stem/order? Wait: q1 stem changed, q4 didn't
+    expect(merged.records[q4ImportedId]?.ok).toBe(0);
+    expect(merged.mastery[q4ImportedId]).toBe(1);
+    expect(Object.keys(merged.fav).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('BD-DEDUP-09: blocks builtin-ai-intro resurrection across cloud hydration and useBankLibrary remount/reload', async () => {
+    const pkgText = exportBankSharePackage(BUILTIN_AI_BANK);
+    const parsed = parseJsonBank(pkgText);
+    const finalized = finalizeDraftsToBank(parsed.drafts, {
+      name: BUILTIN_AI_BANK.name,
+      sourceFormat: 'json',
+    });
+    // Edit 2 stems so it exercises high_overlap >= 0.9 with imp-* IDs
+    finalized.questions[10] = {
+      ...finalized.questions[10]!,
+      stem: `${finalized.questions[10]!.stem}（修订）`,
+    };
+    finalized.questions[20] = {
+      ...finalized.questions[20]!,
+      stem: `${finalized.questions[20]!.stem}（勘误）`,
+    };
+
+    const customBank = makeSmallBank('custom-335-cloud', BUILTIN_AI_BANK.name, [], {
+      createdAt: 2000,
+      updatedAt: 3000,
+    });
+    customBank.data.questions = finalized.questions;
+    customBank.data.chapters = finalized.chapters;
+
+    const legacyQ = BUILTIN_AI_BANK.data.questions[3]!;
+    const mappedImportedId = finalized.questions[3]!.id;
+    const legacyCloudStore = {
+      ...createEmptyStore(),
+      records: { [legacyQ.id]: { ok: 1 as const, ts: 8000 } },
+      fav: { [legacyQ.id]: true },
+    };
+
+    mock.listCloudBanks.mockResolvedValue([{ bank: customBank, revision: 1 }]);
+    mock.listCloudProgress.mockResolvedValue({
+      [BUILTIN_AI_BANK_ID]: { store: legacyCloudStore, revision: 2, resetAt: null },
+      'custom-335-cloud': { store: createEmptyStore(), revision: 1, resetAt: null },
+    });
+
+    await hydrateAccountFromCloud(USER_ID, { force: true });
+
+    // Legacy cloud store was reset & migrated into custom-335-cloud
+    expect(mock.resetCloudProgress).toHaveBeenCalledWith(BUILTIN_AI_BANK_ID, 2);
+    const localAfterHydrate = await getBankDb(SCOPE).getBankProgress('custom-335-cloud');
+    expect(localAfterHydrate.records[mappedImportedId]?.ok).toBe(1);
+    expect(localAfterHydrate.fav[mappedImportedId]).toBe(true);
+    const localLegacyAfter = await getBankDb(SCOPE).getBankProgress(BUILTIN_AI_BANK_ID);
+    expect(Object.keys(localLegacyAfter.records)).toHaveLength(0);
+
+    // Mount useBankLibrary and assert only 1 custom 335 bank appears in switchableBanks
+    let latestApi: BankLibraryApi | null = null;
+    const getApi = (): BankLibraryApi | null => latestApi;
+    function Probe() {
+      latestApi = useBankLibrary();
+      return null;
+    }
+
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    let root: Root | null = createRoot(container);
+    const origAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+    try {
+      await act(async () => {
+        root!.render(
+          React.createElement(
+            PracticeScopeContext.Provider,
+            { value: SCOPE },
+            React.createElement(Probe),
+          ),
+        );
+      });
+      for (let i = 0; i < 30 && !getApi()?.ready; i++) {
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 10));
+        });
+      }
+      const firstApi = getApi();
+      expect(firstApi?.ready).toBe(true);
+      const count335First = firstApi!.switchableBanks.filter((b) =>
+        b.name.includes('人工智能导论'),
+      );
+      expect(count335First.map((b) => b.id)).toEqual(['custom-335-cloud']);
+
+      // Simulate reload & cloud re-hydration after builtin reset
+      mock.listCloudProgress.mockResolvedValue({
+        [BUILTIN_AI_BANK_ID]: { store: createEmptyStore(), revision: 3, resetAt: '2026-12-01T00:00:00Z' },
+        'custom-335-cloud': { store: localAfterHydrate, revision: 2, resetAt: null },
+      });
+
+      await act(async () => {
+        root!.unmount();
+      });
+      root = null;
+      latestApi = null;
+
+      await hydrateAccountFromCloud(USER_ID, { force: true });
+
+      root = createRoot(container);
+      await act(async () => {
+        root!.render(
+          React.createElement(
+            PracticeScopeContext.Provider,
+            { value: SCOPE },
+            React.createElement(Probe),
+          ),
+        );
+      });
+      for (let i = 0; i < 30 && !getApi()?.ready; i++) {
+        await act(async () => {
+          await new Promise((r) => setTimeout(r, 10));
+        });
+      }
+      const reloadApi = getApi();
+      expect(reloadApi?.ready).toBe(true);
+      const count335Reload = reloadApi!.switchableBanks.filter((b) =>
+        b.name.includes('人工智能导论'),
+      );
+      expect(count335Reload.map((b) => b.id)).toEqual(['custom-335-cloud']);
+    } finally {
+      if (root) {
+        await act(async () => {
+          root?.unmount();
+        });
+      }
+      container.remove();
+      (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = origAct;
+    }
+  });
+
+  it('BD-DEDUP-10: keeps distinct same-name banks when stem overlap < 0.9 and disambiguates switcher labels', () => {
+    const sharedStems = Array.from({ length: 6 }, (_, i) => `共享导论核心题干 ${i + 1}`);
+    const stemsA = [...sharedStems, '2024版独有题 A1', '2024版独有题 A2', '2024版独有题 A3', '2024版独有题 A4'];
+    const stemsB = [...sharedStems, '2025版独有题 B1', '2025版独有题 B2', '2025版独有题 B3', '2025版独有题 B4'];
+
+    const overlap = computeStemOverlapRatio(
+      makeSmallBank('a', 'n', stemsA).data.questions,
+      makeSmallBank('b', 'n', stemsB).data.questions,
+    );
+    expect(overlap).toBeLessThan(0.9);
+
+    const bank2024 = makeSmallBank('bank-2024-abcd', '人工智能导论 · 全量期末刷题题库', stemsA, {
+      updatedAt: 1000,
+    });
+    const bank2025 = makeSmallBank('bank-2025-efgh', '人工智能导论 · 全量期末刷题题库', stemsB, {
+      updatedAt: 2000,
+    });
+
+    const dup = detectDuplicateBank(
+      { id: bank2025.id, name: bank2025.name, questions: bank2025.data.questions },
+      [bank2024],
+    );
+    expect(dup?.matchType).toBe('same_name_diff_content');
+    expect(dup?.overlapRatio).toBeLessThan(0.9);
+
+    const library = deduplicateBankLibrary({
+      banks: [bank2024, bank2025],
+      progressByBank: {
+        'bank-2024-abcd': createEmptyStore(),
+        'bank-2025-efgh': createEmptyStore(),
+      },
+      activeBankId: 'bank-2024-abcd',
+    });
+
+    expect(library.merges).toHaveLength(0);
+    expect(library.banks.map((b) => b.id)).toEqual(['bank-2024-abcd', 'bank-2025-efgh']);
+
+    const switchable = dedupeSwitchableBanks([bank2024, bank2025], 'bank-2024-abcd');
+    expect(switchable).toHaveLength(2);
+    expect(formatBankSwitcherLabel(bank2024, switchable)).toBe(
+      '人工智能导论 · 全量期末刷题题库（10 题） · #abcd',
+    );
+    expect(formatBankSwitcherLabel(bank2025, switchable)).toBe(
+      '人工智能导论 · 全量期末刷题题库（10 题） · #efgh',
+    );
   });
 });

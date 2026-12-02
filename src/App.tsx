@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ChapterMeta,
-  NoteChapter,
-  NoteSection,
-  NoteTable,
-  NotesAppendix,
   Question,
   QuestionType,
   UserRecord,
@@ -26,17 +22,28 @@ import {
   recordSubjectiveMastery,
   toggleFavorite,
 } from './core/quizEngine';
-import { NOTES, SECTION_COUNT, TYPE_NAME } from './data/catalog';
+import { TYPE_NAME } from './data/catalog';
 import { useBankLibraryContext } from './utils/BankLibraryContext';
 import { TopNav } from './components/TopNav';
+import { RightSidebar, useIsMobileViewport } from './components/Sidebar';
+import { ApiSettingsModal } from './components/ApiSettings';
 import { SpotlightSearchModal } from './components/Search/SpotlightSearchModal';
 import { useSpotlightShortcut } from './components/Search/useSpotlightShortcut';
 import { QuizImportPortal } from './components/QuizImport';
 import { UserMenu } from './components/Auth';
+import { usePracticeScope } from './hooks/practiceScope';
+import {
+  loadApiConfig,
+  OPEN_API_SETTINGS_EVENT,
+  requestOpenApiSettings,
+  subscribeApiConfig,
+  type ApiConfig,
+} from './services';
 import { Icon } from './components/Icons';
 import { RichContent } from './components/RichContent';
 import { pageForRoute, useViewHistory } from './hooks/useViewHistory';
 import type { Route } from './router/useHashRoute';
+import { StudyNotesView } from './features/study-notes/StudyNotesView';
 import { HubPage } from './pages/HubPage';
 import { QuizHome, type QuizHomeFilters } from './pages/QuizHome';
 import { QuizSession } from './pages/QuizSession';
@@ -477,379 +484,10 @@ function QuestionListView({
   );
 }
 
-/* ---------------- Knowledge Handbook (#/notes) ---------------- */
-
-function tableMatches(table: NoteTable, q: string): boolean {
-  if (table.caption && table.caption.toLowerCase().includes(q)) return true;
-  if (table.headers.some((h) => h.toLowerCase().includes(q))) return true;
-  return table.rows.some((row) => row.some((cell) => cell.toLowerCase().includes(q)));
-}
-
-function sectionMatches(sec: NoteSection, q: string): boolean {
-  if (sec.id.toLowerCase().includes(q)) return true;
-  if (sec.title.toLowerCase().includes(q)) return true;
-  if (sec.summary.toLowerCase().includes(q)) return true;
-  if (sec.callout && sec.callout.toLowerCase().includes(q)) return true;
-  if (sec.keyPoints.some((kp) => kp.toLowerCase().includes(q))) return true;
-  if (
-    sec.terms &&
-    sec.terms.some(
-      (t) => t.term.toLowerCase().includes(q) || t.definition.toLowerCase().includes(q),
-    )
-  ) {
-    return true;
-  }
-  if (sec.tables && sec.tables.some((tb) => tableMatches(tb, q))) return true;
-  return false;
-}
-
-function appendixMatches(app: NotesAppendix, q: string): boolean {
-  if (app.title.toLowerCase().includes(q)) return true;
-  if (app.tables && app.tables.some((tb) => tableMatches(tb, q))) return true;
-  if (
-    app.items &&
-    app.items.some(
-      (it) => it.title.toLowerCase().includes(q) || it.content.toLowerCase().includes(q),
-    )
-  ) {
-    return true;
-  }
-  return false;
-}
-
-function HandbookTable({ table }: { table: NoteTable }) {
-  return (
-    <div data-testid="notes-table-wrap" className="notes-table-wrap">
-      <table className="notes-table">
-        {table.caption && <caption>{table.caption}</caption>}
-        <thead>
-          <tr>
-            {table.headers.map((h, i) => (
-              <th key={i} scope="col">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {table.rows.map((row, rIdx) => (
-            <tr key={rIdx}>
-              {row.map((cell, cIdx) => (
-                <td key={cIdx}>{cell}</td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-interface NotesViewProps {
-  onPracticeChapter: (chapterId: number) => void;
-}
-
-function NotesView({ onPracticeChapter }: NotesViewProps) {
-  const [query, setQuery] = useState('');
-  const trimmedQuery = query.trim().toLowerCase();
-
-  const filteredChapters = useMemo<NoteChapter[]>(() => {
-    if (!trimmedQuery) return NOTES.chapters;
-    const out: NoteChapter[] = [];
-    for (const ch of NOTES.chapters) {
-      const chHeaderHit =
-        ch.title.toLowerCase().includes(trimmedQuery) ||
-        ch.short.toLowerCase().includes(trimmedQuery) ||
-        ch.overview.toLowerCase().includes(trimmedQuery);
-      if (chHeaderHit) {
-        out.push(ch);
-      } else {
-        const matchedSections = ch.sections.filter((s) => sectionMatches(s, trimmedQuery));
-        if (matchedSections.length > 0) {
-          out.push({ ...ch, sections: matchedSections });
-        }
-      }
-    }
-    return out;
-  }, [trimmedQuery]);
-
-  const filteredAppendices = useMemo<NotesAppendix[]>(() => {
-    if (!trimmedQuery) return NOTES.appendices;
-    return NOTES.appendices
-      .filter((app) => appendixMatches(app, trimmedQuery))
-      .map((app) => {
-        if (!app.items) return app;
-        const matchedItems = app.items.filter(
-          (it) =>
-            app.title.toLowerCase().includes(trimmedQuery) ||
-            it.title.toLowerCase().includes(trimmedQuery) ||
-            it.content.toLowerCase().includes(trimmedQuery),
-        );
-        return matchedItems.length > 0 ? { ...app, items: matchedItems } : app;
-      });
-  }, [trimmedQuery]);
-
-  const showOverview = useMemo(() => {
-    if (!trimmedQuery) return true;
-    return (
-      NOTES.overview.title.toLowerCase().includes(trimmedQuery) ||
-      NOTES.overview.bullets.some((b) => b.toLowerCase().includes(trimmedQuery)) ||
-      NOTES.overview.examTips.some((t) => t.toLowerCase().includes(trimmedQuery))
-    );
-  }, [trimmedQuery]);
-
-  const jumpTo = (targetId: string) => {
-    const scrollNow = () => {
-      const el = document.getElementById(targetId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'auto', block: 'start' });
-      }
-    };
-    if (trimmedQuery) {
-      setQuery('');
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(scrollNow);
-      });
-    } else {
-      scrollNow();
-    }
-  };
-
-  const noMatches =
-    trimmedQuery.length > 0 &&
-    !showOverview &&
-    filteredChapters.length === 0 &&
-    filteredAppendices.length === 0;
-
-  return (
-    <div className="page-wrap page-wrap--notes">
-      <section className="hero-card hero-card--notes">
-        <div className="hero-eyebrow">
-          <span className="pill pill--brand">
-            <Icon name="book" size={13} />
-            QuizHub 知识体系精编
-          </span>
-          <span className="pill pill--neutral">
-            {NOTES.chapters.length} 章 · {SECTION_COUNT} 节 · {NOTES.appendices.length} 项速查指南
-          </span>
-          <span className="pill pill--subtle">
-            <Icon name="fileText" size={13} />
-            支持浏览器直接打印导出 PDF
-          </span>
-        </div>
-        <h1 className="hero-title">{NOTES.meta.title}</h1>
-        <p className="hero-subtitle">
-          QuizHub（acequiz.xyz）官方使用指南与功能速查，涵盖沉浸式工作台快捷键、AI 智能洗题分段校对流程与多轮追问技巧。
-        </p>
-
-        <div className="notes-toolbar">
-          <input
-            type="search"
-            data-testid="notes-search"
-            aria-label="搜索知识点"
-            placeholder="搜索使用指南、快捷键、AI 洗题、公式排版或云同步..."
-            className="notes-search-input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          {query.length > 0 && (
-            <button
-              type="button"
-              className="btn btn--ghost btn--sm"
-              onClick={() => setQuery('')}
-            >
-              清空搜索
-            </button>
-          )}
-        </div>
-      </section>
-
-      <div className="notes-layout">
-        <aside data-testid="notes-toc" className="notes-toc" aria-label="知识点目录导航">
-          <p className="notes-toc__title">章节与附录速跳</p>
-          <div className="notes-toc__list">
-            <button
-              type="button"
-              className="toc-btn"
-              onClick={() => jumpTo('notes-overview')}
-            >
-              复习总纲
-            </button>
-            {NOTES.chapters.map((ch) => (
-              <button
-                key={ch.id}
-                type="button"
-                className="toc-btn"
-                onClick={() => jumpTo(`notes-chapter-${ch.id}`)}
-              >
-                第 {ch.id} 章 {ch.short}
-              </button>
-            ))}
-            {NOTES.appendices.map((app) => (
-              <button
-                key={app.id}
-                type="button"
-                className="toc-btn toc-btn--app"
-                onClick={() => jumpTo(app.id)}
-              >
-                {app.title}
-              </button>
-            ))}
-          </div>
-        </aside>
-
-        <div className="notes-content">
-          {showOverview && (
-            <section id="notes-overview" className="notes-overview-card">
-              <div className="hero-eyebrow">
-                <span className="pill pill--brand">平台总览</span>
-              </div>
-              <h2 className="notes-chapter__title" style={{ marginBottom: '12px' }}>
-                {NOTES.overview.title}
-              </h2>
-              <ul className="notes-kp-list">
-                {NOTES.overview.bullets.map((b, i) => (
-                  <li key={i}>{b}</li>
-                ))}
-              </ul>
-              <div className="notes-callout" style={{ marginTop: '14px' }}>
-                <strong className="notes-callout__lead">
-                  <Icon name="target" size={15} />
-                  高效使用建议：
-                </strong>
-                <ul className="notes-kp-list" style={{ marginTop: '6px' }}>
-                  {NOTES.overview.examTips.map((tip, i) => (
-                    <li key={i}>{tip}</li>
-                  ))}
-                </ul>
-              </div>
-            </section>
-          )}
-
-          {noMatches && (
-            <div className="empty-card">
-              <h2 style={{ margin: 0, fontSize: '18px', color: 'var(--ink)' }}>
-                未找到与“{query}”匹配的知识点
-              </h2>
-              <p style={{ margin: 0 }}>
-                请尝试缩短关键词（例如搜索“洗题”“快捷键”“KaTeX”或“云同步”）。
-              </p>
-              <button type="button" className="btn btn--ghost" onClick={() => setQuery('')}>
-                恢复显示全部章节
-              </button>
-            </div>
-          )}
-
-          {filteredChapters.map((ch) => (
-            <section
-              key={ch.id}
-              id={`notes-chapter-${ch.id}`}
-              data-testid={`notes-chapter-${ch.id}`}
-              className="notes-chapter"
-            >
-              <div className="notes-chapter__head">
-                <div className="notes-chapter__title-wrap">
-                  <span className="pill pill--brand">第 {ch.id} 章</span>
-                  <h2 className="notes-chapter__title">{ch.title}</h2>
-                </div>
-                <button
-                  type="button"
-                  data-testid={`btn-quiz-chapter-${ch.id}`}
-                  className="btn btn--soft-brand btn--sm btn-quiz-chapter"
-                  onClick={() => onPracticeChapter(ch.id)}
-                >
-                  刷本章题 <Icon name="arrowRight" size={14} />
-                </button>
-              </div>
-
-              <p className="notes-chapter__overview">{ch.overview}</p>
-
-              <div className="notes-sections">
-                {ch.sections.map((sec) => (
-                  <article key={sec.id} id={sec.id} className="notes-section">
-                    <div className="notes-section__head">
-                      <span className="notes-section__id">{sec.id}</span>
-                      <h3 className="notes-section__title">{sec.title}</h3>
-                    </div>
-
-                    <p className="notes-section__summary">{sec.summary}</p>
-
-                    <ul className="notes-kp-list">
-                      {sec.keyPoints.map((kp, i) => (
-                        <li key={i} className={kp.trimStart().startsWith('↳') ? 'is-sub' : undefined}>
-                          {kp}
-                        </li>
-                      ))}
-                    </ul>
-
-                    {sec.terms && sec.terms.length > 0 && (
-                      <div className="notes-terms">
-                        {sec.terms.map((t, i) => (
-                          <div key={i} className="notes-term-item">
-                            <strong>{t.term}：</strong>
-                            {t.definition}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {sec.tables &&
-                      sec.tables.map((tb, tIdx) => <HandbookTable key={tIdx} table={tb} />)}
-
-                    {sec.callout && (
-                      <blockquote className="notes-callout">
-                        <strong className="notes-callout__lead">
-                          <Icon name="sparkles" size={15} />
-                          使用提示：
-                        </strong>
-                        {sec.callout}
-                      </blockquote>
-                    )}
-                  </article>
-                ))}
-              </div>
-            </section>
-          ))}
-
-          {filteredAppendices.map((app) => (
-            <section key={app.id} id={app.id} className="notes-appendix">
-              <div className="notes-chapter__head">
-                <div className="notes-chapter__title-wrap">
-                  <span className="pill pill--teal">附录</span>
-                  <h2 className="notes-chapter__title">{app.title}</h2>
-                </div>
-              </div>
-
-              {app.tables && (
-                <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                  {app.tables.map((tb, tIdx) => (
-                    <HandbookTable key={tIdx} table={tb} />
-                  ))}
-                </div>
-              )}
-
-              {app.items && app.items.length > 0 && (
-                <div className="appendix-items">
-                  {app.items.map((item, idx) => (
-                    <div key={idx} className="appendix-item-card">
-                      <div className="appendix-item-card__title">{item.title}</div>
-                      <div className="appendix-item-card__body">{item.content}</div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ---------------- Root Application ---------------- */
-
 export default function App() {
   const library = useBankLibraryContext();
+  const practiceScope = usePracticeScope();
+  const isMobile = useIsMobileViewport();
   const viewModel = library.activeViewModel;
   const activeStoreApi = library.storeApiFor(library.activeBankId);
   const { questions, chapterById, allChapterIds } = viewModel;
@@ -864,10 +502,38 @@ export default function App() {
   const route = view.route;
   const quizView = view.route === 'quiz' ? view.quiz : undefined;
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileApiModalOpen, setMobileApiModalOpen] = useState(false);
+  const [mobileApiConfig, setMobileApiConfig] = useState<ApiConfig>(() =>
+    loadApiConfig(practiceScope),
+  );
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
-  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const openSearch = useCallback(() => {
+    setSidebarOpen(false);
+    setSearchOpen(true);
+  }, []);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   useSpotlightShortcut(searchOpen, openSearch, closeSearch);
+
+  useEffect(() => {
+    setMobileApiConfig(loadApiConfig(practiceScope));
+    const unsubscribe = subscribeApiConfig(setMobileApiConfig, practiceScope);
+    return () => unsubscribe();
+  }, [practiceScope]);
+
+  useEffect(() => {
+    if (!isMobile) {
+      setSidebarOpen(false);
+      setMobileApiModalOpen(false);
+      return undefined;
+    }
+    const onOpenApiRequest = () => {
+      setSidebarOpen(false);
+      setMobileApiModalOpen(true);
+    };
+    window.addEventListener(OPEN_API_SETTINGS_EVENT, onOpenApiRequest);
+    return () => window.removeEventListener(OPEN_API_SETTINGS_EVENT, onOpenApiRequest);
+  }, [isMobile]);
 
   const sessionSeqRef = useRef(1);
   const toastTimerRef = useRef<number | null>(null);
@@ -1075,9 +741,32 @@ export default function App() {
           onBack={handleBack}
           searchOpen={searchOpen}
           onOpenSearch={openSearch}
+          isMobile={isMobile}
+          sidebarOpen={sidebarOpen}
+          onOpenSidebar={() => setSidebarOpen(true)}
         />
-        <UserMenu />
+        {!isMobile && <UserMenu />}
       </div>
+      {isMobile && (
+        <RightSidebar
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          route={route}
+          wrongCount={homeStats.wrongCount}
+          favCount={homeStats.favCount}
+          onNavClick={navigate}
+          onOpenImport={library.openImportModal}
+          apiConfig={mobileApiConfig}
+          onOpenApiSettings={() => setMobileApiModalOpen(true)}
+        />
+      )}
+      {isMobile && (
+        <ApiSettingsModal
+          open={mobileApiModalOpen}
+          onClose={() => setMobileApiModalOpen(false)}
+          onSaved={setMobileApiConfig}
+        />
+      )}
       <QuizImportPortal />
       {searchOpen && (
         <SpotlightSearchModal
@@ -1220,7 +909,13 @@ export default function App() {
           />
         )}
 
-        {route === 'notes' && <NotesView onPracticeChapter={handlePracticeChapter} />}
+        {library.ready && route === 'notes' && (
+          <StudyNotesView
+            bank={library.activeBank}
+            onPracticeChapter={handlePracticeChapter}
+            onOpenApiSettings={requestOpenApiSettings}
+          />
+        )}
       </main>
 
       <footer className="site-footer">

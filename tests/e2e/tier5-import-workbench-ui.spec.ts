@@ -274,9 +274,9 @@ test.describe('ImportWorkbench Apple 3-State Layout, Push-Aside Sidebar & Dual-T
         (el) => window.getComputedStyle(el).backgroundColor,
       );
       if (theme === 'dark') {
-        expect(modalBg).toBe('rgb(0, 0, 0)');
+        expect(modalBg).toBe('rgb(9, 9, 11)');
       } else {
-        expect(modalBg).toBe('rgb(245, 245, 247)');
+        expect(modalBg).toBe('rgb(250, 250, 250)');
       }
 
       await workbenchSidebarToggle(page).click();

@@ -8,16 +8,16 @@ import {
   type AccountPracticeScope,
   type PracticeScope,
 } from '../core/practiceScope';
-import { createEmptyStore, saveStore } from '../core/storage';
+import { createEmptyStore, loadStore, resetStore, saveStore } from '../core/storage';
 import type { CachedAiExplanation, Question, UserStore } from '../types/quiz';
 import {
-  computeBankContentSignature,
+  areHomologousBankClones,
   deduplicateBankLibrary,
-  EMPTY_BANK_SIGNATURE,
+  isLegacyAiBankClone,
   mergeClonedBankAnalysis,
   mergeClonedBankProgress,
 } from '../core/bankDedup';
-import { computeV1BankCounts } from '../utils/bankCatalog';
+import { BUILTIN_AI_BANK, computeV1BankCounts } from '../utils/bankCatalog';
 import { getBankDb, isStoreNonEmpty, sanitizeUserStore } from '../utils/bankDb';
 import { BUILTIN_AI_BANK_ID, isBuiltinBankId, type BankRecord } from '../utils/quizImportTypes';
 import {
@@ -575,20 +575,46 @@ export async function hydrateAccountFromCloud(
       const cloudEntries = [...banksRes.value];
       let effectiveCloudEntries = cloudEntries;
 
-      // Check if cloud itself contains duplicate content clones (e.g. imported separately on PC & iOS)
-      const cloudSigs = new Set<string>();
-      let hasCloudContentDuplicates = false;
-      for (const entry of cloudEntries) {
-        const sig = computeBankContentSignature(entry.bank.data.questions);
-        if (sig === EMPTY_BANK_SIGNATURE) continue;
-        if (cloudSigs.has(sig)) {
-          hasCloudContentDuplicates = true;
-          break;
+      // Check if cloud contains homologous duplicate clones (exact OR >= 0.9 stem overlap)
+      // OR a legacy builtin-ai-intro progress store alongside a custom 335-question clone
+      const cloudBanks = cloudEntries.map((entry) => entry.bank);
+      let hasCloudHomologousDuplicates = false;
+      for (let i = 0; i < cloudBanks.length; i += 1) {
+        for (let j = i + 1; j < cloudBanks.length; j += 1) {
+          if (areHomologousBankClones(cloudBanks[i]!, cloudBanks[j]!)) {
+            hasCloudHomologousDuplicates = true;
+            break;
+          }
         }
-        cloudSigs.add(sig);
+        if (hasCloudHomologousDuplicates) break;
       }
 
-      if (hasCloudContentDuplicates) {
+      const cloudHasLegacyClone = cloudBanks.some((b) =>
+        isLegacyAiBankClone(b, BUILTIN_AI_BANK.data.questions),
+      );
+      let hasLegacyProgressToMigrate = false;
+      const remoteBuiltinEntry =
+        progressRes.status === 'fulfilled' ? progressRes.value[BUILTIN_AI_BANK_ID] : undefined;
+      if (cloudHasLegacyClone) {
+        const localBuiltinProg = await bankDb.getBankProgress(BUILTIN_AI_BANK_ID);
+        if (epoch !== sessionEpoch) return;
+        const v1BuiltinProg = loadStore(scope);
+        const pendingBuiltinProg = pendingProgress.get(BUILTIN_AI_BANK_ID);
+        hasLegacyProgressToMigrate =
+          isStoreNonEmpty(sanitizeUserStore(localBuiltinProg)) ||
+          isStoreNonEmpty(sanitizeUserStore(v1BuiltinProg)) ||
+          Boolean(
+            pendingBuiltinProg?.kind === 'save' &&
+              isStoreNonEmpty(sanitizeUserStore(pendingBuiltinProg.store)),
+          ) ||
+          Boolean(
+            remoteBuiltinEntry &&
+              remoteBuiltinEntry.revision > 0 &&
+              isStoreNonEmpty(sanitizeUserStore(remoteBuiltinEntry.store)),
+          );
+      }
+
+      if (hasCloudHomologousDuplicates || hasLegacyProgressToMigrate) {
         const activeBankId = await bankDb.getActiveBankId();
         if (epoch !== sessionEpoch) return;
         const dedupProgress: Record<string, UserStore> = {};
@@ -612,8 +638,31 @@ export async function hydrateAccountFromCloud(
           }
         }
 
+        if (hasLegacyProgressToMigrate) {
+          let legacyCombined: UserStore | undefined;
+          const localBuiltin = await bankDb.getBankProgress(BUILTIN_AI_BANK_ID);
+          if (epoch !== sessionEpoch) return;
+          if (localBuiltin && isStoreNonEmpty(sanitizeUserStore(localBuiltin))) {
+            legacyCombined = sanitizeUserStore(localBuiltin);
+          }
+          const v1Builtin = loadStore(scope);
+          if (isStoreNonEmpty(sanitizeUserStore(v1Builtin))) {
+            legacyCombined = mergeClonedBankProgress(legacyCombined, v1Builtin);
+          }
+          if (remoteBuiltinEntry && remoteBuiltinEntry.revision > 0 && remoteBuiltinEntry.store) {
+            legacyCombined = mergeClonedBankProgress(legacyCombined, remoteBuiltinEntry.store);
+          }
+          const pendingBuiltin = pendingProgress.get(BUILTIN_AI_BANK_ID);
+          if (pendingBuiltin?.kind === 'save') {
+            legacyCombined = mergeClonedBankProgress(legacyCombined, pendingBuiltin.store);
+          }
+          if (legacyCombined) {
+            dedupProgress[BUILTIN_AI_BANK_ID] = legacyCombined;
+          }
+        }
+
         const deduped = deduplicateBankLibrary({
-          banks: cloudEntries.map((entry) => entry.bank),
+          banks: hasLegacyProgressToMigrate ? [...cloudBanks, BUILTIN_AI_BANK] : cloudBanks,
           progressByBank: dedupProgress,
           activeBankId,
         });
@@ -657,6 +706,34 @@ export async function hydrateAccountFromCloud(
             }
           }
 
+          if (deduped.clearedBuiltinIds.includes(BUILTIN_AI_BANK_ID)) {
+            removedCloudCloneIds.add(BUILTIN_AI_BANK_ID);
+            clearProgressTimer(BUILTIN_AI_BANK_ID);
+            pendingProgress.delete(BUILTIN_AI_BANK_ID);
+            resetStore(scope);
+            await bankDb.resetBankProgress(BUILTIN_AI_BANK_ID);
+            if (epoch !== sessionEpoch) return;
+            notifyBuiltinProgressSynced(scope, createEmptyStore());
+            if (
+              remoteBuiltinEntry &&
+              remoteBuiltinEntry.revision > 0 &&
+              isStoreNonEmpty(sanitizeUserStore(remoteBuiltinEntry.store))
+            ) {
+              try {
+                const resReset = await resetCloudProgress(
+                  BUILTIN_AI_BANK_ID,
+                  remoteBuiltinEntry.revision,
+                );
+                if (epoch !== sessionEpoch) return;
+                progressRevisions.set(BUILTIN_AI_BANK_ID, resReset.revision);
+                lastSyncedProgress.set(BUILTIN_AI_BANK_ID, createEmptyStore());
+              } catch {
+                pendingProgress.set(BUILTIN_AI_BANK_ID, { kind: 'reset' });
+              }
+            }
+            progressChanged = true;
+          }
+
           if (deduped.activeBankId !== activeBankId) {
             await bankDb.setActiveBankId(deduped.activeBankId);
             if (epoch !== sessionEpoch) return;
@@ -671,13 +748,10 @@ export async function hydrateAccountFromCloud(
         }
       }
 
-      const keptCloudBySig = new Map<string, BankRecord>();
+      const keptCloudBanks: BankRecord[] = [];
       for (const entry of effectiveCloudEntries) {
         cloudIds.add(entry.bank.id);
-        const sig = computeBankContentSignature(entry.bank.data.questions);
-        if (sig !== EMPTY_BANK_SIGNATURE && !keptCloudBySig.has(sig)) {
-          keptCloudBySig.set(sig, entry.bank);
-        }
+        keptCloudBanks.push(entry.bank);
         if (
           failedBankOps.has(entry.bank.id) ||
           pendingBankUpdates.has(entry.bank.id) ||
@@ -712,14 +786,16 @@ export async function hydrateAccountFromCloud(
           continue;
         }
 
-        // Collapse offline-created local clones that match an already-synced cloud bank by content
+        // Collapse offline-created local clones that match an already-synced cloud bank by content or >= 0.9 overlap
         if (!cloudIds.has(localBank.id) && !activeBankWrites.has(localBank.id)) {
-          const localSig = computeBankContentSignature(localBank.data.questions);
-          const cloudPeer = localSig !== EMPTY_BANK_SIGNATURE ? keptCloudBySig.get(localSig) : undefined;
+          const cloudPeerIdx = keptCloudBanks.findIndex((cb) =>
+            areHomologousBankClones(cb, localBank),
+          );
+          const cloudPeer = cloudPeerIdx >= 0 ? keptCloudBanks[cloudPeerIdx] : undefined;
           if (cloudPeer) {
             const mergedAnalysis = mergeClonedBankAnalysis(cloudPeer, localBank);
             if (mergedAnalysis.changed) {
-              keptCloudBySig.set(localSig, mergedAnalysis.bank);
+              keptCloudBanks[cloudPeerIdx] = mergedAnalysis.bank;
               await bankDb.saveCustomBank(mergedAnalysis.bank);
               if (epoch !== sessionEpoch) return;
               mergedBanksToQueue.set(mergedAnalysis.bank.id, mergedAnalysis.bank);
@@ -742,7 +818,10 @@ export async function hydrateAccountFromCloud(
               if (epoch !== sessionEpoch) return;
               mergedProgressByPrimary.set(
                 cloudPeer.id,
-                mergeClonedBankProgress(peerCurrent, cloneCombined),
+                mergeClonedBankProgress(peerCurrent, cloneCombined, {
+                  primaryQuestions: cloudPeer.data.questions,
+                  cloneQuestions: localBank.data.questions,
+                }),
               );
             }
 

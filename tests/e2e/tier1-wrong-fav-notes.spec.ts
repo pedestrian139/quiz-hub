@@ -291,12 +291,12 @@ test.describe('Tier 1: Wrong Book, Favorites, Storage, Handbook & Layout (UF16-U
     expect(notes.chapters.length).toBeGreaterThanOrEqual(2);
     await gotoRoute(page, '#/notes');
     await expect(page.getByText(notes.meta.title).first()).toBeVisible();
-    await expect(page.getByText(notes.overview.title).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: notes.overview.title })).toBeVisible();
     for (const ch of notes.chapters) {
       await expect(notesChapter(page, ch.id)).toBeVisible();
     }
     for (const app of notes.appendices) {
-      await expect(page.getByText(app.title).first()).toBeVisible();
+      await expect(page.getByRole('heading', { name: app.title })).toBeVisible();
     }
   });
 
@@ -307,9 +307,9 @@ test.describe('Tier 1: Wrong Book, Favorites, Storage, Handbook & Layout (UF16-U
     const notes = loadNotesCatalog();
     const targetCh = notes.chapters[notes.chapters.length - 1]!;
     await gotoRoute(page, '#/notes');
+    await page.getByTestId('study-notes-toc-toggle').click();
     await notesToc(page)
-      .getByText(new RegExp(`第\\s*${targetCh.id}\\s*章|${targetCh.short}`))
-      .first()
+      .getByRole('button', { name: targetCh.title, exact: true })
       .click();
     await expect(notesChapter(page, targetCh.id)).toBeInViewport();
   });
@@ -350,7 +350,7 @@ test.describe('Tier 1: Wrong Book, Favorites, Storage, Handbook & Layout (UF16-U
   }, testInfo) => {
     onlyDesktop(testInfo);
     await gotoRoute(page, '#/notes');
-    expect(await page.locator('table').count()).toBeGreaterThan(0);
+    await expect(page.getByRole('table').first()).toBeVisible();
     await expect(page.locator('body')).not.toContainText('undefined');
     await expect(page.locator('body')).not.toContainText('人工智能导论');
   });

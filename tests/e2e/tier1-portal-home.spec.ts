@@ -14,6 +14,7 @@ import {
 } from './helpers/fixtureBank.ts';
 import {
   chapterChip,
+  clickNav,
   filterCount,
   filterOrder,
   filterOrigin,
@@ -97,7 +98,7 @@ test.describe('Tier 1: Portal Hub, Navigation & Quiz Home (UF01-UF06)', () => {
     await gotoRoute(page, '#/');
     await hubCardNotes(page).click();
     await expect(page).toHaveURL(/#\/notes/);
-    await expect(page.getByText(notes.overview.title).first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: notes.overview.title })).toBeVisible();
     await expect(notesChapter(page, firstChapterId)).toBeVisible();
   });
 
@@ -166,10 +167,10 @@ test.describe('Tier 1: Portal Hub, Navigation & Quiz Home (UF01-UF06)', () => {
     onlyMobile(testInfo);
     await gotoRoute(page, '#/');
     await assertFullLayoutAudit(page);
-    await navLink(page, 'quiz').click();
+    await clickNav(page, 'quiz');
     await expect(page).toHaveURL(/#\/quiz/);
     await assertNoHorizontalOverflow(page);
-    await navLink(page, 'notes').click();
+    await clickNav(page, 'notes');
     await expect(page).toHaveURL(/#\/notes/);
     await assertNoHorizontalOverflow(page);
   });

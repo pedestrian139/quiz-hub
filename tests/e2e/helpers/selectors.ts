@@ -31,11 +31,91 @@ export async function gotoRoute(page: Page, hashRoute = '#/'): Promise<void> {
   await expect(page.locator('#root')).not.toBeEmpty();
 }
 
+export function isMobileViewport(page: Page): boolean {
+  const width = page.viewportSize()?.width;
+  return typeof width === 'number' && width < 768;
+}
+
+export async function openMobileSidebar(page: Page): Promise<void> {
+  if (!isMobileViewport(page)) return;
+  const sidebar = page.getByTestId('right-sidebar');
+  if (await sidebar.isVisible().catch(() => false)) return;
+  const toggle = page.getByTestId('right-sidebar-toggle');
+  await expect(toggle).toBeVisible();
+  await toggle.click();
+  await expect(sidebar).toBeVisible();
+  await expect(page.locator('.right-sidebar-layer')).toHaveClass(/is-open/);
+}
+
+export async function closeMobileSidebar(page: Page): Promise<void> {
+  if (!isMobileViewport(page)) return;
+  const sidebar = page.getByTestId('right-sidebar');
+  if (!(await sidebar.isVisible().catch(() => false))) return;
+  const closeBtn = page.getByTestId('right-sidebar-close');
+  if (await closeBtn.isVisible().catch(() => false)) {
+    await closeBtn.click();
+  }
+  await expect(sidebar).toHaveCount(0);
+}
+
 export function navLink(page: Page, key: NavTarget): Locator {
   return page
     .getByTestId(`nav-${key}`)
     .or(page.getByRole('navigation').getByRole('link', { name: NAV_LABELS[key] }))
     .first();
+}
+
+export async function clickNav(page: Page, key: NavTarget): Promise<void> {
+  if (isMobileViewport(page)) {
+    await openMobileSidebar(page);
+    await navLink(page, key).click();
+    await expect(page.getByTestId('right-sidebar')).toHaveCount(0);
+    return;
+  }
+  await navLink(page, key).click();
+}
+
+export async function switchThemeMode(
+  page: Page,
+  mode: 'system' | 'light' | 'dark',
+  options?: { keepSidebarOpen?: boolean },
+): Promise<void> {
+  if (isMobileViewport(page)) {
+    await openMobileSidebar(page);
+    await page.getByTestId(`theme-option-${mode}`).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme-mode', mode);
+    if (!options?.keepSidebarOpen) {
+      await closeMobileSidebar(page);
+    }
+    return;
+  }
+  await page.getByTestId(`theme-option-${mode}`).click();
+}
+
+export async function openApiSettingsModal(page: Page): Promise<void> {
+  if (isMobileViewport(page)) {
+    await openMobileSidebar(page);
+  }
+  await page.getByTestId('btn-api-settings').click();
+}
+
+export async function expectApiConfiguredState(
+  page: Page,
+  expected: 'true' | 'false',
+): Promise<void> {
+  if (isMobileViewport(page)) {
+    await openMobileSidebar(page);
+    await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', expected);
+    await closeMobileSidebar(page);
+    return;
+  }
+  await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', expected);
+}
+
+export async function ensureMobileAccountControlsVisible(page: Page): Promise<void> {
+  if (isMobileViewport(page)) {
+    await openMobileSidebar(page);
+  }
 }
 
 // Portal Hub (#/)
@@ -611,13 +691,10 @@ export async function ensureAnswerSheetOpen(page: Page): Promise<void> {
 
 export async function selectOnlyChapters(page: Page, keepChapters: number[]): Promise<void> {
   const keepSet = new Set(keepChapters);
-  // First ensure every target chapter is active so min-1 never blocks turning off others
-  for (const ch of keepChapters) {
-    const chip = chapterChip(page, ch);
-    if ((await chip.getAttribute('aria-pressed')) !== 'true') {
-      await chip.click();
-    }
-  }
+  // First click "all" (idempotent) so target chapters are guaranteed active before turning off others
+  await chapterChip(page, 'all').click();
+  await expect(chapterChip(page, 'all')).toHaveAttribute('aria-pressed', 'true');
+
   const allChips = page.locator(
     '[data-testid^="chapter-chip-"]:not([data-testid="chapter-chip-all"])',
   );
@@ -631,7 +708,11 @@ export async function selectOnlyChapters(page: Page, keepChapters: number[]): Pr
     if (keepSet.has(ch)) continue;
     if ((await chip.getAttribute('aria-pressed')) === 'true') {
       await chip.click();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
     }
+  }
+  for (const ch of keepChapters) {
+    await expect(chapterChip(page, ch)).toHaveAttribute('aria-pressed', 'true');
   }
 }
 

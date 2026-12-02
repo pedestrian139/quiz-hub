@@ -1,7 +1,7 @@
 import { assertNoHorizontalOverflow } from './helpers/audit';
 import { FIXTURE_BANK, seedFixtureBank } from './helpers/fixtureBank';
 import { expect, test } from './helpers/fixtures';
-import { gotoRoute, quizProgressText } from './helpers/selectors';
+import { gotoRoute, quizProgressText, switchThemeMode } from './helpers/selectors';
 import { makeEmptyStore } from './helpers/storage';
 
 const questions = [
@@ -75,6 +75,10 @@ test('opens Spotlight globally, highlights fuzzy matches, and practices selected
   await expect(dialog).toHaveCount(0);
 
   await gotoRoute(page, '#/notes');
+  await page.getByRole('button', { name: /直接导入笔记/ }).click();
+  const notesImport = page.getByRole('dialog', { name: '导入知识点手册' });
+  await notesImport.getByRole('textbox', { name: 'Markdown 或笔记正文' }).fill('# 搜题笔记');
+  await notesImport.getByRole('button', { name: '保存到当前题库' }).click();
   await page.getByTestId('notes-search').focus();
   await page.keyboard.press('Control+k');
   await expect(dialog).toHaveCount(0);
@@ -89,8 +93,8 @@ test('contains the condensed controls, overflow menu and Spotlight in both theme
   } else {
     await expect(trigger.locator('kbd')).toBeVisible();
   }
-  for (const theme of ['light', 'dark']) {
-    await page.getByTestId(`theme-option-${theme}`).click();
+  for (const theme of ['light', 'dark'] as const) {
+    await switchThemeMode(page, theme);
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     await expect(page.getByTestId('filter-search')).toHaveCount(0);
     await expect(page.getByTestId('btn-export-json')).toBeHidden();
