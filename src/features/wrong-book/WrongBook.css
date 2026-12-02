@@ -73,7 +73,7 @@
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-launcher-btn:hover {
@@ -195,7 +195,7 @@
   background: var(--apple-bg-muted);
   color: var(--apple-text-primary);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-close-btn:hover {
@@ -310,7 +310,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-sort-btn:hover {
@@ -351,7 +351,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-btn:disabled {
@@ -694,7 +694,7 @@
   font-size: 14px;
   line-height: 1.5;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-option-btn:hover {

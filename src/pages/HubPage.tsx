@@ -12,9 +12,9 @@ import {
 import type { BankViewModel } from '../utils/bankCatalog';
 import type { ImportModalTab } from '../utils/BankLibraryContext';
 import { BUILTIN_GUIDE_BANK_ID, type BankRecord } from '../utils/quizImportTypes';
-import { dedupeSwitchableBanks, formatBankSwitcherLabel } from '../core/bankDedup';
+import { BankSwitcher } from '../components/workbench/BankSwitcher';
 import { ROUTE_HASH } from '../router/useHashRoute';
-import { Icon } from '../components/Icons';
+import { Icon } from '../components/ui/Icons';
 
 interface HubPageProps {
   viewModel: BankViewModel;
@@ -58,18 +58,7 @@ export function HubPage({
   onOpenImport,
 }: HubPageProps) {
   const { bank, counts, chapters, questions } = viewModel;
-  const uniqueBanks = useMemo(
-    () => dedupeSwitchableBanks(banks, activeBankId),
-    [activeBankId, banks],
-  );
-  const safeActiveBankId = useMemo(
-    () =>
-      uniqueBanks.some((b) => b.id === activeBankId)
-        ? activeBankId
-        : uniqueBanks[0]?.id ?? BUILTIN_GUIDE_BANK_ID,
-    [activeBankId, uniqueBanks],
-  );
-  const usesGuideHandbook = safeActiveBankId === BUILTIN_GUIDE_BANK_ID;
+  const usesGuideHandbook = activeBankId === BUILTIN_GUIDE_BANK_ID;
   const accuracyLabel = stats.accuracyPct === null ? '—' : `${stats.accuracyPct}%`;
   const overallCoverage =
     stats.totalCount > 0 ? Math.round((stats.practicedCount / stats.totalCount) * 100) : 0;
@@ -118,29 +107,12 @@ export function HubPage({
 
         <div className="bank-switcher-bar" aria-label="题库切换与智能导入">
           <div className="bank-switcher-bar__control">
-            <label className="bank-switcher-bar__label" htmlFor="hub-bank-switcher">
-              当前题库
-            </label>
-            <select
-              id="hub-bank-switcher"
-              data-testid="bank-switcher"
-              aria-label="切换当前题库"
-              className="bank-switcher__select"
-              value={safeActiveBankId}
-              onChange={(e) => onSwitchBank(e.target.value)}
-            >
-              {uniqueBanks.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {formatBankSwitcherLabel(b, uniqueBanks)}
-                </option>
-              ))}
-            </select>
+            <BankSwitcher id="hub-bank-switcher" banks={banks} value={activeBankId} onChange={onSwitchBank} />
           </div>
-
           <div className="bank-switcher-bar__actions">
             <button
               type="button"
-              className="btn btn--soft-brand btn--sm"
+              className="btn btn--primary btn--sm"
               onClick={() => onOpenImport('import')}
             >
               <Icon name="sparkles" size={14} />

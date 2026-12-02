@@ -35,7 +35,7 @@
   font-size: 13px;
   font-weight: 650;
   white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .topnav-back:hover {
@@ -262,7 +262,7 @@ html[data-theme='dark'] .site-header .theme-switcher__btn.is-active {
   border: 1px solid var(--apple-border-subtle);
   background: var(--apple-bg-subtle);
   color: var(--apple-text-primary);
-  transition: background-color 140ms ease, border-color 140ms ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .site-header__inner--mobile .spotlight-trigger--icon:hover,
@@ -302,120 +302,42 @@ a:focus-visible,
   color: var(--apple-text-primary);
 }
 
-.filter-panel.quiz-controls {
-  gap: 14px;
+[data-theme='light'] .btn--primary:hover:not(:disabled) {
+  border-color: var(--apple-accent-hover);
 }
 
-.quiz-controls__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+.btn--primary:active:not(:disabled) {
+  background: var(--apple-accent-active);
 }
 
-.quiz-controls__head h2 {
-  margin: 0;
-  color: var(--apple-text-primary);
-  font-size: 17px;
+[data-theme='dark'] :is(h1, h2, h3, .hero-title, .mode-card__title, .stat-card__value, button) {
   font-weight: 700;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
 }
 
-.quiz-controls__menu {
-  position: relative;
-  flex: none;
+[data-theme='dark'] :is(.hero-subtitle, .hub-card__desc, .mode-card__desc, .study-section .rich-content--block) {
+  color: var(--apple-text-tertiary);
+  font-weight: 300;
 }
 
-.quiz-controls__more {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: 1px solid var(--apple-border-subtle);
-  border-radius: var(--apple-radius-pill);
-  background: var(--apple-bg-subtle);
-  color: var(--apple-text-secondary);
-}
-
-.quiz-controls__more:hover,
-.quiz-controls__more[aria-expanded='true'] {
-  background: var(--apple-bg-hover);
-}
-
-.quiz-controls__actions:not([hidden]) {
+[data-theme='dark'] :is(.hero-card--hub, .hero-card--quiz)::before,
+[data-theme='dark'] .session-progress-track::before {
+  content: '';
   position: absolute;
-  inset-block-start: calc(100% + 6px);
-  inset-inline-end: 0;
-  z-index: 10;
-  display: grid;
-  min-width: 148px;
-  padding: 5px;
-  border: 1px solid var(--apple-border-default);
-  border-radius: var(--apple-radius-md);
-  background: var(--apple-bg-elevated);
-  box-shadow: var(--apple-shadow-md);
+  height: 2px;
+  background: var(--bmw-m-stripe);
+  pointer-events: none;
 }
 
-.quiz-controls__actions button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: var(--apple-radius-sm);
-  background: none;
-  color: var(--apple-text-primary);
-  text-align: start;
-  white-space: nowrap;
+[data-theme='dark'] :is(.hero-card--hub, .hero-card--quiz)::before {
+  inset: 0 12% auto;
+  border-radius: var(--apple-radius-pill);
 }
 
-.quiz-controls__actions button:hover {
-  background: var(--apple-bg-hover);
-}
-
-.quiz-controls__actions .quiz-controls__danger {
-  color: var(--apple-bad-text);
-}
-
-.quiz-controls .chapter-chip {
-  min-height: 34px;
-  padding: 5px 11px;
-  border-color: var(--apple-border-subtle);
-  background: var(--apple-bg-subtle);
-  color: var(--apple-text-secondary);
-}
-
-.quiz-controls .chapter-chip:hover {
-  background: var(--apple-bg-hover);
-}
-
-.quiz-controls .chapter-chip.is-active {
-  border-color: var(--apple-accent-border);
-  background: var(--apple-accent-soft);
-  color: var(--apple-accent-text);
-}
-
-.quiz-controls .filter-controls-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.quiz-controls .select-field__control {
-  min-width: 0;
-  min-height: 38px;
-  padding: 4px 6px;
-  border: 1px solid var(--apple-border-default);
-  border-radius: var(--apple-radius-sm);
-  background: var(--apple-bg-subtle);
-  color: var(--apple-text-primary);
-  font-size: 13px;
-  text-overflow: ellipsis;
-}
-
-.quiz-controls .utility-bar {
-  padding-top: 10px;
-}
+[data-theme='dark'] .session-progress-track { position: relative; }
+[data-theme='dark'] .session-progress-track::before { inset: 0 0 auto; }
+[data-theme='dark'] .session-progress-fill { background: var(--apple-accent-solid); }
 
 /* Bank Switcher Bar (Hub & QuizHome) */
 .bank-switcher-bar {
@@ -436,33 +358,6 @@ a:focus-visible,
   gap: 10px;
   flex: 1 1 260px;
   min-width: 0;
-}
-
-.bank-switcher-bar__label {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--apple-text-tertiary);
-  white-space: nowrap;
-}
-
-.bank-switcher__select {
-  flex: 1 1 auto;
-  min-width: 0;
-  max-width: 360px;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--apple-border-default);
-  background: var(--apple-bg-surface);
-  color: var(--apple-text-primary);
-  font-size: 13.5px;
-  font-weight: 650;
-}
-
-.bank-switcher__select:focus {
-  outline: none;
-  border-color: var(--apple-accent);
-  box-shadow: 0 0 0 3px var(--apple-focus-ring);
 }
 
 .bank-switcher-bar__actions {
@@ -662,7 +557,7 @@ a:focus-visible,
 }
 
 .option-btn.is-correct {
-  border-color: var(--apple-ok);
+  border-color: var(--apple-ok-decoration);
   background: var(--apple-ok-soft);
 }
 
@@ -741,7 +636,7 @@ a:focus-visible,
 }
 
 .tf-btn.is-correct {
-  border-color: var(--apple-ok);
+  border-color: var(--apple-ok-decoration);
   background: var(--apple-ok-soft);
   color: var(--apple-ok);
 }
@@ -1039,7 +934,7 @@ a:focus-visible,
   font-size: 12.5px;
   font-weight: 650;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .sheet-filter-btn:hover {
@@ -1127,7 +1022,7 @@ a:focus-visible,
   font-weight: 650;
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.14s ease, filter 0.14s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .ai-followup-pill:hover:not(:disabled) {
@@ -1167,7 +1062,7 @@ a:focus-visible,
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .short-mode-btn:hover {

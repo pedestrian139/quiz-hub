@@ -268,7 +268,7 @@
   opacity: 0;
   border-block-end-left-radius: var(--apple-radius-lg);
   background: var(--apple-bg-subtle);
-  transition: visibility 240ms, opacity 200ms;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .study-reader__layout[data-open='true'] .study-reader__sidebar {
