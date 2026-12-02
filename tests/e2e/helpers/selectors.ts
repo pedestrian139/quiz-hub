@@ -691,13 +691,10 @@ export async function ensureAnswerSheetOpen(page: Page): Promise<void> {
 
 export async function selectOnlyChapters(page: Page, keepChapters: number[]): Promise<void> {
   const keepSet = new Set(keepChapters);
-  // First ensure every target chapter is active so min-1 never blocks turning off others
-  for (const ch of keepChapters) {
-    const chip = chapterChip(page, ch);
-    if ((await chip.getAttribute('aria-pressed')) !== 'true') {
-      await chip.click();
-    }
-  }
+  // First click "all" (idempotent) so target chapters are guaranteed active before turning off others
+  await chapterChip(page, 'all').click();
+  await expect(chapterChip(page, 'all')).toHaveAttribute('aria-pressed', 'true');
+
   const allChips = page.locator(
     '[data-testid^="chapter-chip-"]:not([data-testid="chapter-chip-all"])',
   );
@@ -711,7 +708,11 @@ export async function selectOnlyChapters(page: Page, keepChapters: number[]): Pr
     if (keepSet.has(ch)) continue;
     if ((await chip.getAttribute('aria-pressed')) === 'true') {
       await chip.click();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
     }
+  }
+  for (const ch of keepChapters) {
+    await expect(chapterChip(page, ch)).toHaveAttribute('aria-pressed', 'true');
   }
 }
 
