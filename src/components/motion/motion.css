@@ -1,0 +1,23 @@
+[data-fluid-exiting] { pointer-events: none; }
+
+.fluid-segment-host {
+  position: relative;
+  isolation: isolate;
+}
+
+.fluid-segment-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--apple-bg-muted);
+}
+
+.qi-tab.fluid-segment-host.is-active,
+.study-import__tabs .fluid-segment-host[aria-selected='true'] {
+  background: transparent;
+}
+
+.study-reader__layout[data-fluid-layout] { transition: none; }
+.study-dialog-backdrop[data-drawer='true'] .study-drawer { animation: none; }

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   QuizHub Monochrome Graphite Pro Semantic Design Tokens (Light & Dark)
+   QuizHub Apple Light and BMW-inspired Dark Design Tokens
    Must be imported FIRST in src/main.tsx.
    ========================================================================== */
 
@@ -7,57 +7,96 @@
 html[data-theme='light'],
 [data-theme='light'] {
   color-scheme: light;
+  color: var(--apple-text-primary);
+  --bmw-blue: #1c69d4;
+  --bmw-m-light-blue: #0066b1;
+  --bmw-m-red: #e22718;
+  --bmw-m-stripe: linear-gradient(90deg, var(--bmw-m-light-blue) 0% 33.3%, var(--bmw-blue) 33.3% 66.6%, var(--bmw-m-red) 66.6% 100%);
+  --bmw-focus-border: #0071e3;
+  --bmw-selected-tint: rgba(0, 113, 227, 0.08);
+  --bmw-pill-tint: rgba(0, 113, 227, 0.10);
+  --bmw-pill-border: rgba(0, 113, 227, 0.24);
+  --bmw-m-progress: #0071e3;
+  --apple-accent-active: #0066cc;
+  --apple-surface-outline: rgba(0, 0, 0, 0.08);
+  --workbench-stat-surface: var(--apple-bg-surface);
+  --workbench-zero: var(--apple-text-quaternary);
+  --workbench-error-count: var(--apple-bad-text);
 
-  /* Monochrome Surfaces */
-  --apple-bg-canvas: #fafafa;
+  /* Apple light surfaces */
+  --apple-bg-canvas: #f5f5f7;
   --apple-bg-surface: #ffffff;
   --apple-bg-elevated: #ffffff;
-  --apple-bg-subtle: #f4f4f5;
-  --apple-bg-muted: #e4e4e7;
-  --apple-bg-hover: rgba(24, 24, 27, 0.05);
-  --apple-bg-glass: rgba(255, 255, 255, 0.82);
+  --apple-bg-subtle: #f2f2f7;
+  --apple-bg-muted: #e8e8ed;
+  --apple-bg-hover: rgba(0, 0, 0, 0.045);
+  --apple-bg-glass: rgba(255, 255, 255, 0.78);
   --apple-bg-scrim: rgba(9, 9, 11, 0.42);
 
-  /* 3-Tier Text Contrast (WCAG AA on #FFFFFF & #FAFAFA) */
-  --apple-text-primary: #09090b;
-  --apple-text-secondary: #52525b;
-  --apple-text-tertiary: #71717a;
-  --apple-text-quaternary: #71717a;
+  /* Crisp ink-on-white typography hierarchy */
+  --apple-text-primary: #111114;
+  --apple-text-reading: #111114;
+  --apple-text-secondary: #48484a;
+  --apple-text-tertiary: #636366;
+  --apple-text-quaternary: #86868b;
 
   /* Subtle 1px Borders & Dividers */
-  --apple-border-subtle: rgba(24, 24, 27, 0.08);
-  --apple-border-default: rgba(24, 24, 27, 0.16);
+  --apple-border-subtle: rgba(0, 0, 0, 0.08);
+  --apple-border-default: #d2d2d7;
 
-  /* Monochrome Graphite Accent (Zero Blue) */
-  --apple-accent: #18181b;
-  --apple-accent-text: #18181b;
-  --apple-accent-hover: #27272a;
-  --apple-accent-solid: #18181b;
-  --apple-accent-solid-hover: #27272a;
-  --apple-accent-secondary: #3f3f46;
-  --apple-accent-soft: rgba(24, 24, 27, 0.06);
-  --apple-accent-border: rgba(24, 24, 27, 0.18);
-  --apple-focus-ring: rgba(24, 24, 27, 0.22);
+  /* Apple blue accent */
+  --apple-accent: #0071e3;
+  --apple-accent-text: #0066cc;
+  --apple-accent-hover: #0077ed;
+  --apple-accent-solid: #0071e3;
+  --apple-accent-solid-hover: #0077ed;
+  --apple-accent-secondary: #0066cc;
+  --apple-accent-soft: rgba(0, 113, 227, 0.08);
+  --apple-accent-border: rgba(0, 113, 227, 0.24);
+  --apple-focus-ring: rgba(0, 113, 227, 0.30);
+
+  /* Study Notes Light Semantic Tokens */
+  --study-doc-surface: #ffffff;
+  --study-doc-border: rgba(0, 0, 0, 0.06);
+  --study-sidebar-bg: #f7f7fa;
+  --study-body-text: #1d1d1f;
+  --study-strong-text: #000000;
+  --study-h3-text: #111114;
+  --study-marker-color: #0071e3;
+  --study-h2-bar: #0071e3;
+  --study-practice-bg: rgba(0, 113, 227, 0.10);
+  --study-practice-fg: #0066cc;
+  --study-practice-border: rgba(0, 113, 227, 0.25);
+  --study-callout-bg: rgba(0, 113, 227, 0.06);
+  --study-callout-border: #0071e3;
+  --study-code-bg: rgba(0, 113, 227, 0.08);
+  --study-code-border: rgba(0, 113, 227, 0.18);
+  --study-code-fg: #0b3d91;
+  --study-table-head-bg: #f2f4f8;
+  --study-table-head-fg: #111114;
+  --study-table-stripe-bg: #fafbfd;
 
   /* Restrained Low-Saturation Status Colors (WCAG AA Accessible) */
-  --apple-ok: #1f6f43;
-  --apple-ok-solid: #1f6f43;
-  --apple-ok-soft: rgba(31, 111, 67, 0.1);
-  --apple-ok-subtle: rgba(31, 111, 67, 0.05);
-  --apple-ok-border: rgba(31, 111, 67, 0.24);
+  --apple-ok: #1e8e3e;
+  --apple-ok-decoration: #34c759;
+  --apple-ok-solid: #1e7438;
+  --apple-ok-soft: rgba(52, 199, 89, 0.13);
+  --apple-ok-subtle: rgba(52, 199, 89, 0.06);
+  --apple-ok-border: rgba(30, 142, 62, 0.28);
 
-  --apple-bad: #b93838;
-  --apple-bad-text: #a63030;
-  --apple-bad-solid: #b93838;
-  --apple-bad-soft: rgba(185, 56, 56, 0.09);
-  --apple-bad-subtle: rgba(185, 56, 56, 0.05);
-  --apple-bad-border: rgba(185, 56, 56, 0.24);
+  --apple-bad: #ff3b30;
+  --apple-bad-text: #d70015;
+  --apple-bad-solid: #d70015;
+  --apple-bad-soft: rgba(255, 59, 48, 0.11);
+  --apple-bad-subtle: rgba(255, 59, 48, 0.06);
+  --apple-bad-border: rgba(215, 0, 21, 0.26);
 
-  --apple-warn: #92561b;
-  --apple-warn-solid: #92561b;
-  --apple-warn-soft: rgba(180, 110, 30, 0.1);
-  --apple-warn-subtle: rgba(180, 110, 30, 0.05);
-  --apple-warn-border: rgba(146, 86, 27, 0.24);
+  --apple-warn: #c96a00;
+  --apple-warn-decoration: #ff9500;
+  --apple-warn-solid: #c96a00;
+  --apple-warn-soft: rgba(255, 149, 0, 0.12);
+  --apple-warn-subtle: rgba(255, 149, 0, 0.06);
+  --apple-warn-border: rgba(201, 106, 0, 0.27);
 
   /* Neutralized Secondary Tokens (Monochrome) */
   --apple-teal: #3f3f46;
@@ -74,11 +113,11 @@ html[data-theme='light'],
   --apple-radius-md: 12px;
   --apple-radius-sm: 8px;
   --apple-radius-pill: 999px;
-  --apple-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 16px rgba(0, 0, 0, 0.04);
+  --apple-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.04);
   --apple-shadow-md: 0 4px 14px rgba(0, 0, 0, 0.06), 0 12px 30px rgba(0, 0, 0, 0.08);
   --apple-shadow-modal: 0 24px 60px rgba(0, 0, 0, 0.22);
   --apple-shadow-sticky: 0 -6px 18px rgba(0, 0, 0, 0.06);
-  --apple-glass-blur: blur(20px) saturate(180%);
+  --apple-glass-blur: saturate(180%) blur(20px);
   --apple-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
     'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
   --apple-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -104,8 +143,8 @@ html[data-theme='light'],
 
   --line: var(--apple-border-subtle);
   --line-strong: var(--apple-border-default);
-  --track-bg: #e4e4e7;
-  --kbd-bg: #f4f4f5;
+  --track-bg: #e5e5ea;
+  --kbd-bg: var(--apple-bg-subtle);
   --kbd-border: rgba(24, 24, 27, 0.16);
   --ring-focus: var(--apple-focus-ring);
 
@@ -147,9 +186,9 @@ html[data-theme='light'],
   --purple-line: var(--apple-purple-border);
 
   --callout-bg: var(--apple-accent-soft);
-  --callout-ink: #18181b;
-  --table-head: #f4f4f5;
-  --table-stripe: #fafafa;
+  --callout-ink: var(--apple-text-primary);
+  --table-head: var(--apple-bg-subtle);
+  --table-stripe: var(--apple-bg-surface);
 
   --radius: var(--apple-radius-lg);
   --radius-sm: var(--apple-radius-md);
@@ -162,57 +201,94 @@ html[data-theme='light'],
 html[data-theme='dark'],
 [data-theme='dark'] {
   color-scheme: dark;
+  --apple-glass-blur: saturate(160%) blur(20px);
+  --apple-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --apple-accent-active: #1558b8;
+  --apple-surface-outline: rgba(255, 255, 255, 0.10);
+  --workbench-stat-surface: var(--apple-bg-subtle);
+  --workbench-zero: var(--apple-text-quaternary);
+  --workbench-error-count: var(--bmw-m-red);
 
-  /* Dark Monochrome Graphite Surfaces */
-  --apple-bg-canvas: #09090b;
-  --apple-bg-surface: #141416;
-  --apple-bg-elevated: #1c1c1f;
-  --apple-bg-subtle: #1c1c1f;
-  --apple-bg-muted: #27272a;
-  --apple-bg-hover: rgba(255, 255, 255, 0.07);
-  --apple-bg-glass: rgba(20, 20, 22, 0.82);
+  /* BMW-inspired graphite surfaces */
+  --apple-bg-canvas: #000000;
+  --apple-bg-surface: #1a1a1a;
+  --apple-bg-elevated: #1f1f22;
+  --apple-bg-subtle: #262626;
+  --apple-bg-muted: #2b2b2b;
+  --apple-bg-hover: rgba(255, 255, 255, 0.08);
+  --apple-bg-glass: rgba(13, 13, 13, 0.82);
   --apple-bg-scrim: rgba(0, 0, 0, 0.68);
 
-  /* Dark 3-Tier Text Contrast (WCAG AA on #141416 & #27272A) */
-  --apple-text-primary: #fafafa;
-  --apple-text-secondary: #a1a1aa;
-  --apple-text-tertiary: #8e8e95;
-  --apple-text-quaternary: #8a8a93;
+  /* Dark text hierarchy */
+  --apple-text-primary: #ffffff;
+  --apple-text-reading: #efeff4;
+  --apple-text-secondary: #c7c7cc;
+  --apple-text-tertiary: #8e8e93;
+  --apple-text-quaternary: #7e7e7e;
 
-  --apple-border-subtle: rgba(255, 255, 255, 0.08);
-  --apple-border-default: rgba(255, 255, 255, 0.16);
+  --apple-border-subtle: rgba(255, 255, 255, 0.10);
+  --apple-border-default: rgba(255, 255, 255, 0.14);
 
-  /* Monochrome Light-on-Dark Solid Accent + Dark Ink (--on-solid: #09090B) */
-  --apple-accent: #fafafa;
-  --apple-accent-text: #fafafa;
-  --apple-accent-hover: #e4e4e7;
-  --apple-accent-solid: #fafafa;
-  --apple-accent-solid-hover: #e4e4e7;
-  --apple-accent-secondary: #d4d4d8;
-  --apple-accent-soft: rgba(255, 255, 255, 0.1);
-  --apple-accent-border: rgba(255, 255, 255, 0.2);
-  --apple-focus-ring: rgba(255, 255, 255, 0.26);
-  --on-solid: #09090b;
+  /* BMW Official Blue accent & crisp white CTA */
+  --bmw-focus-border: #3b8bff;
+  --bmw-selected-tint: rgba(28, 105, 212, 0.16);
+  --bmw-pill-tint: rgba(28, 105, 212, 0.20);
+  --bmw-pill-border: rgba(59, 139, 255, 0.38);
+  --bmw-m-progress: linear-gradient(90deg, #0066b1 0%, #1c69d4 65%, #e22718 100%);
+  --apple-accent: #1c69d4;
+  --apple-accent-text: #60a5fa;
+  --apple-accent-hover: #2574e0;
+  --apple-accent-solid: #1c69d4;
+  --apple-accent-solid-hover: #2574e0;
+  --apple-accent-active: #1558b8;
+  --apple-accent-secondary: #60a5fa;
+  --apple-accent-soft: rgba(28, 105, 212, 0.18);
+  --apple-accent-border: rgba(59, 139, 255, 0.42);
+  --apple-focus-ring: rgba(59, 139, 255, 0.45);
+  --on-solid: #ffffff;
+
+  /* Study Notes Dark Semantic Tokens */
+  --study-doc-surface: #141416;
+  --study-doc-border: rgba(255, 255, 255, 0.09);
+  --study-sidebar-bg: #101012;
+  --study-body-text: #efeff4;
+  --study-strong-text: #ffffff;
+  --study-h3-text: #e5e5ea;
+  --study-marker-color: #3b8bff;
+  --study-h2-bar: #1c69d4;
+  --study-practice-bg: rgba(28, 105, 212, 0.20);
+  --study-practice-fg: #60a5fa;
+  --study-practice-border: rgba(59, 139, 255, 0.38);
+  --study-callout-bg: rgba(28, 105, 212, 0.12);
+  --study-callout-border: #3b8bff;
+  --study-code-bg: rgba(59, 139, 255, 0.14);
+  --study-code-border: rgba(59, 139, 255, 0.28);
+  --study-code-fg: #93c5fd;
+  --study-table-head-bg: rgba(255, 255, 255, 0.06);
+  --study-table-head-fg: #ffffff;
+  --study-table-stripe-bg: #19191d;
 
   /* Restrained Low-Saturation Dark Status Colors (WCAG AA on Dark & under --on-solid) */
-  --apple-ok: #5bb98b;
-  --apple-ok-solid: #5bb98b;
-  --apple-ok-soft: rgba(91, 185, 139, 0.13);
-  --apple-ok-subtle: rgba(91, 185, 139, 0.07);
-  --apple-ok-border: rgba(91, 185, 139, 0.28);
+  --apple-ok: #22c55e;
+  --apple-ok-decoration: #22c55e;
+  --apple-ok-solid: #15803d;
+  --apple-ok-soft: rgba(34, 197, 94, 0.13);
+  --apple-ok-subtle: rgba(34, 197, 94, 0.07);
+  --apple-ok-border: rgba(34, 197, 94, 0.28);
 
-  --apple-bad: #e57373;
-  --apple-bad-text: #ef8a8a;
-  --apple-bad-solid: #e57373;
-  --apple-bad-soft: rgba(229, 115, 115, 0.13);
-  --apple-bad-subtle: rgba(229, 115, 115, 0.07);
-  --apple-bad-border: rgba(229, 115, 115, 0.28);
+  --apple-bad: var(--bmw-m-red);
+  --apple-bad-text: #ff8078;
+  --apple-bad-solid: #d70015;
+  --apple-bad-soft: rgba(226, 39, 24, 0.14);
+  --apple-bad-subtle: rgba(226, 39, 24, 0.08);
+  --apple-bad-border: rgba(226, 39, 24, 0.32);
 
-  --apple-warn: #d9a45b;
-  --apple-warn-solid: #d9a45b;
-  --apple-warn-soft: rgba(217, 164, 91, 0.13);
-  --apple-warn-subtle: rgba(217, 164, 91, 0.07);
-  --apple-warn-border: rgba(217, 164, 91, 0.28);
+  --apple-warn: #f59e0b;
+  --apple-warn-decoration: #f59e0b;
+  --apple-warn-solid: #b45309;
+  --apple-warn-soft: rgba(245, 158, 11, 0.13);
+  --apple-warn-subtle: rgba(245, 158, 11, 0.07);
+  --apple-warn-border: rgba(245, 158, 11, 0.28);
 
   --apple-teal: #d4d4d8;
   --apple-teal-soft: rgba(255, 255, 255, 0.08);
@@ -231,10 +307,10 @@ html[data-theme='dark'],
   --bg-accent: none;
   --hero-glow: rgba(255, 255, 255, 0.04);
   --hero-glow-2: rgba(255, 255, 255, 0.025);
-  --track-bg: #27272a;
-  --kbd-bg: #27272a;
+  --track-bg: rgba(255, 255, 255, 0.10);
+  --kbd-bg: var(--apple-bg-subtle);
   --kbd-border: rgba(255, 255, 255, 0.16);
-  --callout-ink: #fafafa;
-  --table-head: #1c1c1f;
-  --table-stripe: #18181b;
+  --callout-ink: var(--apple-text-primary);
+  --table-head: var(--apple-bg-subtle);
+  --table-stripe: var(--apple-bg-surface);
 }

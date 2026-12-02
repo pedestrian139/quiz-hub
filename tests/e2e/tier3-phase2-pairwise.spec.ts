@@ -43,7 +43,11 @@ import {
   btnConfirmImport,
   btnConfirmImportSticky,
   btnNext,
-  btnOpenQuizImport,
+  openQuizImportWorkbench,
+  selectWorkbenchOption,
+  openApiSettingsModal,
+  openMobileSidebar,
+  closeMobileSidebar,
   draftAiInferred,
   draftDelete,
   draftEdit,
@@ -54,7 +58,7 @@ import {
   importPasteTextarea,
   importTab,
   modeCard,
-  navLink,
+  clickNav,
   previewDraft,
   qStem,
   quizExit,
@@ -86,6 +90,7 @@ function settingsJumpCta(page: Page) {
 }
 
 async function signInWithPassword(page: Page, email: string, password: string): Promise<void> {
+  await openMobileSidebar(page);
   await page.getByTestId('auth-open-btn').click();
   await page.getByTestId('auth-account-input').fill(email);
   await page.getByTestId('auth-password-input').fill(password);
@@ -105,19 +110,10 @@ async function configureMockApiInModal(page: Page, apiKey = 'sk-e2e-p2-key'): Pr
 }
 
 async function confirmImportAndClose(page: Page, bankName?: string): Promise<void> {
-  if (bankName) {
-    const targetNameInput = washTargetBankName(page);
-    if (await targetNameInput.isVisible().catch(() => false)) {
-      await targetNameInput.fill(bankName);
-    } else {
-      const legacyNameInput = page.getByTestId('import-bank-name');
-      if (await legacyNameInput.isVisible().catch(() => false)) {
-        await legacyNameInput.fill(bankName);
-      }
-    }
-  }
   const confirmBtn = btnConfirmImportSticky(page).or(btnConfirmImport(page)).first();
   await expect(confirmBtn).toBeEnabled();
+  // The configuration sidebar becomes inert once the parsed preview opens.
+  if (bankName) await page.getByTestId('import-bank-name').fill(bankName);
   await confirmBtn.click();
 
   await expect(quizImportDialog(page)).toBeHidden({ timeout: 10_000 });
@@ -191,7 +187,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     const llm = await installMockLlm(page);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await expect(quizImportDialog(page)).toBeVisible();
 
     await importTab(page, 'paste').click();
@@ -215,7 +211,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     await confirmImportAndClose(page, 'AI智能洗题联动库');
 
     await gotoRoute(page, '#/quiz');
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
     await expect(qStem(page)).toBeVisible();
 
@@ -255,11 +251,11 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     await gotoRoute(page, '#/quiz');
     await signInWithPassword(page, email, 'pass123456');
 
-    await page.getByTestId('btn-api-settings').click();
+    await openApiSettingsModal(page);
     await configureMockApiInModal(page, 'sk-cloud-custom-bank');
     await expect.poll(() => gateway.apiSaveCalls.length).toBe(1);
 
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'file').click();
     await bankImportFileInput(page).setInputFiles(
       makeJsonUploadFile('cloud-sync-legacy.json', LEGACY_PHASE1_BANK_JSON),
@@ -272,7 +268,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
 
     await gotoRoute(page, '#/quiz');
     await switchActiveBank(page, bankId, /云端解析防抖测试库|Phase 1/);
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
 
     // Trigger AI explanations on two questions rapidly (< 1000ms debounce window)
@@ -304,13 +300,15 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     // Clear IDB & localStorage (keeping auth session) and reload
     await wipeLocalCachesPreserveAuth(page);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await openMobileSidebar(page);
     await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'true');
+    await closeMobileSidebar(page);
 
     llm.clear();
     await gotoRoute(page, '#/quiz');
     await switchActiveBank(page, bankId, /云端解析防抖测试库|Phase 1/);
     await expect(statCard(page, 'done')).toContainText('2');
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'choice').click();
     await answerCurrentQuestion(page, stemMap, 'correct');
     await aiBtnExplain(page).click();
@@ -337,13 +335,13 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     await gotoRoute(page, '#/quiz');
     await signInWithPassword(page, email, 'pass123456');
 
-    await page.getByTestId('btn-api-settings').click();
+    await openApiSettingsModal(page);
     await configureMockApiInModal(page, 'sk-cloud-conflict-test');
     await expect.poll(() => gateway.apiSaveCalls.length).toBe(1);
 
     // 1) Built-in bank aiExplanations cloud sync
     await switchActiveBank(page, BUILTIN_GUIDE_BANK_ID, /QuizHub/);
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'choice').click();
     await quizOption(page, 0).click();
     await aiBtnExplain(page).click();
@@ -362,7 +360,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
 
     // 2) Import custom bank & simulate 409 40001 conflict while saving AI analysis
     await quizExit(page).click();
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'file').click();
     await bankImportFileInput(page).setInputFiles(
       makeJsonUploadFile('conflict-merge-bank.json', LEGACY_PHASE1_BANK_JSON),
@@ -466,7 +464,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     await installMockLlm(page);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'file').click();
     await bankImportFileInput(page).setInputFiles(
       makeJsonUploadFile('mobile-legacy-p1.json', LEGACY_PHASE1_BANK_JSON),
@@ -474,7 +472,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     await confirmImportAndClose(page);
 
     await gotoRoute(page, '#/quiz');
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
     await expect(workspaceMobileBar(page)).toBeVisible();
 
@@ -502,7 +500,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     const llm = await installMockLlm(page);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'paste').click();
     await importPasteTextarea(page).fill(SMART_WASH_RAW_TEXT);
 
@@ -531,7 +529,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     await installMockLlm(page);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await assertFullLayoutAudit(page);
 
     await importTab(page, 'paste').click();
@@ -562,8 +560,8 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
       apiConfig: {},
     });
 
-    await expect(bankSwitcher(page)).toHaveValue(FIXTURE_BANK_ID);
-    await filterOrder(page).selectOption('seq');
+    await expect(bankSwitcher(page)).toHaveAttribute('value', FIXTURE_BANK_ID);
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
     await expect(qStem(page).locator('table')).toBeVisible();
     await expect(qStem(page).locator('.katex').first()).toBeVisible();
@@ -596,8 +594,8 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     llm.clear();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await gotoRoute(page, '#/quiz');
-    await expect(bankSwitcher(page)).toHaveValue(FIXTURE_BANK_ID);
-    await filterOrder(page).selectOption('seq');
+    await expect(bankSwitcher(page)).toHaveAttribute('value', FIXTURE_BANK_ID);
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'choice').click();
     await aiBtnExplain(page).click();
     await expect(explanationContainer(page)).toContainText('核心考点');
@@ -618,7 +616,7 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     healthTrap.expectHttpError(`${MOCK_API_BASE}/chat/completions`, 500);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'paste').click();
     await importPasteTextarea(page).fill(SMART_WASH_CHUNKS.join('\n\n'));
     await aiWashBtn(page).click();
@@ -646,12 +644,12 @@ test.describe('Tier 3 Phase 2: Cross-Feature Pairwise & Cloud Sync (T3-P2-001..T
     expect(homeText).not.toContain('人工智能导论');
     await assertFullLayoutAudit(page);
 
-    await navLink(page, 'notes').click();
+    await clickNav(page, 'notes');
     await expect(page.locator('body')).toContainText('QuizHub');
     expect(await page.locator('body').innerText()).not.toContain('人工智能导论');
     await assertFullLayoutAudit(page, { checkTables: true });
 
-    await navLink(page, 'quiz').click();
+    await clickNav(page, 'quiz');
     await modeCard(page, 'all').click();
     await expect(workspaceMobileBar(page)).toBeVisible();
     await assertFullLayoutAudit(page);

@@ -1,3 +1,4 @@
+import { selectWorkbenchOption } from './helpers/selectors.ts';
 import { readFile } from 'node:fs/promises';
 import JSZip from 'jszip';
 import { assertFullLayoutAudit, assertNoHorizontalOverflow } from './helpers/audit';
@@ -108,13 +109,15 @@ test.describe('Study Notes 5C Real Integration & Responsive Workbench', () => {
 
     // Switch to migrated legacy built-in bank on #/
     const hubSwitcher = page.getByTestId('bank-switcher');
-    await expect(hubSwitcher.locator('option[value="builtin-ai-intro"]')).toContainText('335 题');
-    await hubSwitcher.selectOption('builtin-ai-intro');
+    await hubSwitcher.click();
+    const legacyBank = page.getByTestId('bank-switcher-option-builtin-ai-intro');
+    await expect(legacyBank).toContainText('335 题');
+    await legacyBank.click();
 
     await clickNav(page, 'notes');
     await expect(page).toHaveURL(/#\/notes$/);
     const backBtn = page.getByTestId('topnav-back-btn');
-    await expect(backBtn).toBeVisible();
+    await expect(backBtn).toHaveCount(0);
 
     const reader = page.getByTestId('study-notes-reader');
     await expect(reader).toContainText('人工智能导论期末复习资料');
@@ -136,11 +139,11 @@ test.describe('Study Notes 5C Real Integration & Responsive Workbench', () => {
     }
 
     // Back button returns directly to #/ with zero history pollution
-    await backBtn.click();
+    await clickNav(page, 'hub');
     await expect(page).toHaveURL(/#\/$/);
 
     // Switch live in same signed-in scope to unbound custom bank -> empty state must NEVER leak legacy AI manual
-    await hubSwitcher.selectOption('bank-algo-unbound');
+    await selectWorkbenchOption(hubSwitcher, 'bank-algo-unbound');
     await clickNav(page, 'notes');
     const empty = page.getByTestId('study-notes-empty');
     await expect(empty).toContainText(bank.meta.title);
@@ -160,19 +163,16 @@ test.describe('Study Notes 5C Real Integration & Responsive Workbench', () => {
 
     await seedFixtureBank(page, bank, makeEmptyStore(), { targetHashRoute: '#/notes' });
 
-    // Light & Dark contrast verification on empty state solid button (zero blue, crisp ink)
+    // Light & Dark contrast verification on empty state solid button (Apple Blue / BMW Official Blue + white text)
     for (const mode of ['light', 'dark'] as const) {
       await switchThemeMode(page, mode);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
       const primaryBtn = page.getByTestId('study-notes-empty').locator('.study-button--accent');
       await expect(primaryBtn).toHaveCSS(
         'background-color',
-        mode === 'dark' ? 'rgb(250, 250, 250)' : 'rgb(24, 24, 27)',
+        mode === 'dark' ? 'rgb(28, 105, 212)' : 'rgb(0, 113, 227)',
       );
-      await expect(primaryBtn).toHaveCSS(
-        'color',
-        mode === 'dark' ? 'rgb(9, 9, 11)' : 'rgb(255, 255, 255)',
-      );
+      await expect(primaryBtn).toHaveCSS('color', 'rgb(255, 255, 255)');
     }
 
     // Direct import error resilience (corrupted .docx + empty .txt -> inline error, 0 window.alert)
@@ -267,16 +267,16 @@ test.describe('Study Notes 5C Real Integration & Responsive Workbench', () => {
 
     await clickNav(page, 'quiz');
     const bankSwitcher = page.locator('#quiz-bank-switcher');
-    const bankId = await bankSwitcher.inputValue();
-    await bankSwitcher.selectOption('builtin-quizhub-guide');
-    await expect(bankSwitcher).toHaveValue('builtin-quizhub-guide');
+    const bankId = (await bankSwitcher.getAttribute('value'))!;
+    await selectWorkbenchOption(bankSwitcher, 'builtin-quizhub-guide');
+    await expect(bankSwitcher).toHaveAttribute('value', 'builtin-quizhub-guide');
     await clickNav(page, 'notes');
     await expect(page.getByRole('heading', { name: 'QuizHub 使用指南与功能手册' })).toBeVisible();
     await expect(page.getByRole('heading', { name: '补充考点' })).toHaveCount(0);
 
     await clickNav(page, 'quiz');
-    await bankSwitcher.selectOption(bankId);
-    await expect(bankSwitcher).toHaveValue(bankId);
+    await selectWorkbenchOption(bankSwitcher, bankId);
+    await expect(bankSwitcher).toHaveAttribute('value', bankId);
     await clickNav(page, 'notes');
     await expect(page.getByRole('heading', { name: '补充考点' })).toBeVisible();
     expect(alerts).toEqual([]);

@@ -1,3 +1,4 @@
+import { selectWorkbenchOption } from './helpers/selectors.ts';
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/fixtures.ts';
 import { assertFullLayoutAudit } from './helpers/audit.ts';
@@ -28,7 +29,7 @@ import {
   btnDeleteBank,
   btnExportBank,
   btnNext,
-  btnOpenQuizImport,
+  openQuizImportWorkbench,
   btnConfirmImportSticky,
   filterOrder,
   gotoRoute,
@@ -245,7 +246,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
     viewportKind,
   }) => {
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await expect(quizImportDialog(page)).toBeVisible();
 
     await bankImportFileInput(page).setInputFiles(
@@ -277,7 +278,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
       explainContent: '### 【核心考点】\n缓存AI深度解析-Q1：SYN与ACK标志位握手确认。',
     });
 
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
 
     await expect(qStem(page)).toContainText('往返保真测试题1');
@@ -297,7 +298,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
       })
       .toContain('缓存AI深度解析-Q1');
 
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await qiTab(page, 'banks').click();
     await expect(bankCard(page, ROUNDTRIP_BANK_ID)).toBeVisible();
 
@@ -336,7 +337,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
     expect(reimportedQ2!.aiAnalysis).toBe('预置AI深度解析-Q2：不应覆盖原题解析。');
 
     // Verify in #/quiz UI that original explain & cached aiAnalysis both render with 0 LLM calls
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
 
     await expect(qStem(page)).toContainText('往返保真测试题1');
@@ -369,7 +370,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
     const mockLlm = await installMockLlm(page);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'paste').click();
 
     for (const type of ['choice', 'multi', 'tf', 'short'] as const) {
@@ -429,7 +430,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
     const mockLlm = await installMockLlm(page);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'paste').click();
 
     await triggerPasteIntercept(page, LEGACY_PHASE1_BANK_JSON);
@@ -452,7 +453,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
     await seedGuestApiConfig(page);
     await page.reload({ waitUntil: 'domcontentloaded' });
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'paste').click();
 
     await triggerDropIntercept(page, LEGACY_PHASE1_BANK_JSON, 'dropped-standard.json');
@@ -483,7 +484,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
     });
     await installMockLlm(page);
 
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'paste').click();
 
     await washTargetBankMode(page).selectOption('existing');
@@ -523,7 +524,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
     expect(stems.some((s) => s.includes('新追加题目1'))).toBe(true);
     expect(stems.some((s) => s.includes('新追加题目2'))).toBe(true);
 
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
     await expect(qStem(page)).toContainText('已有题库原始题1');
   });
@@ -539,7 +540,7 @@ test.describe('Tier 5: Import Polish Regression & New Features (Desktop & Mobile
     healthTrap.allowUrlOnce(MOCK_API_BASE);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'paste').click();
     await importPasteTextarea(page).fill(buildMultiChunkWashText(false));
 

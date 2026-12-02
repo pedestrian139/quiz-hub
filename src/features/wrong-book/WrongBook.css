@@ -34,7 +34,7 @@
   padding: 3px 10px;
   border-radius: var(--apple-radius-pill);
   background: var(--apple-bg-muted);
-  color: var(--apple-text-secondary);
+  color: var(--apple-text-primary);
   border: 1px solid var(--apple-border-subtle);
   font-size: 12px;
   font-weight: 650;
@@ -43,7 +43,6 @@
 
 .wb-launcher-bar__badge.is-attention {
   background: var(--apple-bad-soft);
-  color: var(--apple-bad-text);
   border-color: var(--apple-bad-border);
 }
 
@@ -73,7 +72,7 @@
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-launcher-btn:hover {
@@ -195,7 +194,7 @@
   background: var(--apple-bg-muted);
   color: var(--apple-text-primary);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-close-btn:hover {
@@ -310,7 +309,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-sort-btn:hover {
@@ -351,7 +350,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-btn:disabled {
@@ -694,7 +693,7 @@
   font-size: 14px;
   line-height: 1.5;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .wb-option-btn:hover {
@@ -800,7 +799,7 @@
 .wb-feedback--ok {
   background: var(--apple-ok-soft);
   border: 1px solid var(--apple-ok-border);
-  color: var(--apple-ok);
+  color: var(--apple-ok-solid);
 }
 
 .wb-feedback--bad {
@@ -824,7 +823,7 @@
 }
 
 .wb-explanation__answer {
-  color: var(--apple-ok);
+  color: var(--apple-ok-solid);
   font-weight: 650;
 }
 

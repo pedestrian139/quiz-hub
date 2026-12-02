@@ -12,27 +12,31 @@ import {
 import { makeEmptyStore } from './helpers/storage';
 
 test.describe('Responsive TopNav & Mobile RightSidebar Navigation', () => {
-  test('Desktop (1440x900) keeps all core controls directly in header with zero sidebar toggle and neutral monochrome styling', async ({
+  test('Desktop (1440x900) separates primary navigation from the shared tools drawer', async ({
     page,
   }, testInfo) => {
     onlyDesktop(testInfo);
     await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/' });
 
-    await expect(page.getByTestId('right-sidebar-toggle')).toHaveCount(0);
+    await expect(page.getByTestId('right-sidebar-toggle')).toBeVisible();
     await expect(page.getByTestId('right-sidebar')).toHaveCount(0);
-    await expect(page.locator('.auth-bar')).toBeVisible();
+    await expect(page.locator('.auth-bar')).toHaveCount(0);
 
-    for (const route of ['hub', 'quiz', 'wrong', 'fav', 'notes'] as const) {
+    for (const route of ['hub', 'quiz', 'notes'] as const) {
       await expect(page.getByTestId(`nav-${route}`)).toBeVisible();
     }
     await expect(page.getByTestId('global-search-trigger')).toBeVisible();
+    await expect(page.getByTestId('quick-theme-toggle')).toBeVisible();
+    await expect(page.getByTestId('theme-toggle')).toHaveCount(0);
+    await openMobileSidebar(page);
     await expect(page.getByTestId('btn-api-settings')).toBeVisible();
-    await expect(page.locator('.site-header .api-nav-btn__dot')).toBeHidden();
     await expect(page.getByTestId('theme-toggle')).toHaveCount(1);
+    await expect(page.getByTestId('right-sidebar').getByRole('navigation')).toHaveCount(0);
+    await closeMobileSidebar(page);
 
     await page.getByTestId('nav-notes').click();
     await expect(page).toHaveURL(/#\/notes$/);
-    await expect(page.getByTestId('topnav-back-btn')).toBeVisible();
+    await expect(page.getByTestId('topnav-back-btn')).toHaveCount(0);
     await assertFullLayoutAudit(page);
   });
 
@@ -44,8 +48,8 @@ test.describe('Responsive TopNav & Mobile RightSidebar Navigation', () => {
 
     // Root hub: shows QuizHub brand on left, only search + menu buttons on right, zero theme-toggle / auth-bar
     await expect(page.locator('.auth-bar')).toHaveCount(0);
-    await expect(page.locator('.site-header .brand')).toBeVisible();
-    await expect(page.locator('.site-header .brand')).toContainText('QuizHub');
+    const brand = page.locator('.site-header').getByText('QuizHub', { exact: true });
+    await expect(brand).toBeVisible();
     await expect(page.getByTestId('topnav-back-btn')).toHaveCount(0);
     await expect(page.getByTestId('global-search-trigger')).toBeVisible();
     await expect(page.getByTestId('right-sidebar-toggle')).toBeVisible();
@@ -53,16 +57,16 @@ test.describe('Responsive TopNav & Mobile RightSidebar Navigation', () => {
     await assertFullLayoutAudit(page);
 
     // Every secondary route directly exposes < 返回 in the top-left corner in a single clean row
-    for (const targetHash of ['#/quiz', '#/wrong', '#/fav', '#/notes']) {
+    for (const targetHash of ['#/wrong', '#/fav']) {
       await gotoRoute(page, targetHash);
       await expect(page.locator('.auth-bar')).toHaveCount(0);
       await expect(page.getByTestId('topnav-back-btn')).toBeVisible();
-      await expect(page.locator('.site-header .brand')).toHaveCount(0);
+      await expect(brand).toHaveCount(0);
       await expect(page.getByTestId('global-search-trigger')).toBeVisible();
       await expect(page.getByTestId('right-sidebar-toggle')).toBeVisible();
       await expect(page.getByTestId('theme-toggle')).toHaveCount(0);
 
-      const rowMetrics = await page.locator('.site-header__inner').evaluate((header) => {
+      const rowMetrics = await page.locator('.site-header').evaluate((header) => {
         const controls = [...header.querySelectorAll('button')].map((b) => b.getBoundingClientRect());
         const centers = controls.map((r) => r.top + r.height / 2);
         return {
@@ -95,12 +99,14 @@ test.describe('Responsive TopNav & Mobile RightSidebar Navigation', () => {
 
     await gotoRoute(page, '#/');
 
-    // 1. Open drawer -> docked on the right side <= 280px, unique theme-toggle mounted
+    // 1. Open drawer -> docked on the right side, unique theme-toggle mounted
     await openMobileSidebar(page);
     await expect(page.getByTestId('theme-toggle')).toHaveCount(1);
-    const box = await page.getByTestId('right-sidebar').boundingBox();
+    const drawer = page.getByTestId('right-sidebar');
+    await expect.poll(async () => (await drawer.boundingBox())?.x).toBeCloseTo(70, 1);
+    const box = await drawer.boundingBox();
     expect(box).not.toBeNull();
-    expect(box!.width).toBeLessThanOrEqual(280);
+    expect(box!.width).toBe(320);
     expect(box!.x + box!.width).toBeCloseTo(390, 1);
 
     // 2. Switching theme inside drawer keeps drawer open and passes layout audit in both themes
@@ -123,8 +129,8 @@ test.describe('Responsive TopNav & Mobile RightSidebar Navigation', () => {
     await expect(page.getByTestId('right-sidebar')).toHaveCount(0);
 
     // 4. Primary nav navigates and closes drawer without polluting back history
-    await clickNav(page, 'notes');
-    await expect(page).toHaveURL(/#\/notes$/);
+    await clickNav(page, 'wrong');
+    await expect(page).toHaveURL(/#\/wrong$/);
 
     // Opening/closing sidebar multiple times on a secondary route must NOT push history entries
     await openMobileSidebar(page);
@@ -162,7 +168,7 @@ test.describe('Responsive TopNav & Mobile RightSidebar Navigation', () => {
     await expect(page.getByTestId('auth-modal')).toBeHidden();
 
     await openMobileSidebar(page);
-    await expect(page.getByTestId('auth-sync-status')).toHaveText('账号已登录');
+    await expect(page.getByTestId('auth-sync-status')).toHaveText('云端已同步');
     await page.getByTestId('user-menu-trigger').click();
     await expect(page.getByTestId('user-menu-bound-account')).toHaveText('sidebar-mobile@example.com');
     await assertFullLayoutAudit(page);

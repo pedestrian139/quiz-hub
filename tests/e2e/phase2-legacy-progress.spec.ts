@@ -41,16 +41,23 @@ test('restores the original built-in bank only for an account with its Phase 1 h
   }));
 
   const switcher = page.getByTestId('bank-switcher');
-  const legacy = switcher.locator('option[value="builtin-ai-intro"]');
+  const legacy = page.getByTestId('bank-switcher-option-builtin-ai-intro');
+  async function expectLegacyHidden() {
+    await switcher.click();
+    await expect(page.getByRole('listbox', { name: '当前题库' })).toBeVisible();
+    await expect(legacy).toHaveCount(0);
+    await page.keyboard.press('Escape');
+  }
   await gotoRoute(page, '#/');
-  await expect(legacy).toHaveCount(0);
-  await expect(switcher).toHaveValue('builtin-quizhub-guide');
+  await expectLegacyHidden();
+  await expect(switcher).toHaveAttribute('value', 'builtin-quizhub-guide');
   await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('auth-open-btn').click();
   await signIn(page, returning);
+  await switcher.click();
   await expect(legacy).toContainText('335 题');
-  await expect(switcher).toHaveValue('builtin-quizhub-guide');
-  await switcher.selectOption('builtin-ai-intro');
+  await expect(switcher).toHaveAttribute('value', 'builtin-quizhub-guide');
+  await legacy.click();
   await clickNav(page, 'wrong');
   await expect(page.getByTestId('list-item')).toHaveCount(1);
   await expect(page.getByTestId('list-item')).toContainText('有点模糊');
@@ -63,13 +70,13 @@ test('restores the original built-in bank only for an account with its Phase 1 h
   await page.getByTestId('user-menu-trigger').click();
   await page.getByTestId('auth-logout-btn').click();
   await closeMobileSidebar(page);
-  await expect(switcher).toHaveValue('builtin-quizhub-guide');
-  await expect(legacy).toHaveCount(0);
+  await expect(switcher).toHaveAttribute('value', 'builtin-quizhub-guide');
+  await expectLegacyHidden();
   await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('auth-open-btn').click();
   await signIn(page, newAccount);
-  await expect(switcher).toHaveValue('builtin-quizhub-guide');
-  await expect(legacy).toHaveCount(0);
+  await expect(switcher).toHaveAttribute('value', 'builtin-quizhub-guide');
+  await expectLegacyHidden();
 });
 
 test('clears the AI drawer, cached analysis and BYOK when switching accounts and logging out', async ({ page }) => {
@@ -92,7 +99,8 @@ test('clears the AI drawer, cached analysis and BYOK when switching accounts and
   await page.getByTestId('api-btn-save').click();
   await expectApiConfiguredState(page, 'true');
 
-  await filterOrder(page).selectOption('seq');
+  await filterOrder(page).click();
+  await page.getByRole('option', { name: '顺序刷题' }).click();
   await modeCard(page, 'choice').click();
   await quizOption(page, 0).click();
   await aiBtnExplain(page).click();
@@ -109,7 +117,8 @@ test('clears the AI drawer, cached analysis and BYOK when switching accounts and
   await closeMobileSidebar(page);
   await expect(drawer).toHaveCount(0);
   await expectApiConfiguredState(page, 'false');
-  await filterOrder(page).selectOption('seq');
+  await filterOrder(page).click();
+  await page.getByRole('option', { name: '顺序刷题' }).click();
   await modeCard(page, 'choice').click();
   await aiBtnExplain(page).click();
   await expect(drawer).toContainText('尚未配置大模型 API');

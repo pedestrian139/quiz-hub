@@ -14,6 +14,7 @@ import { BUILTIN_AI_BANK_ID, type BankRecord } from '../../utils/quizImportTypes
 import { useBankLibrary, type BankLibraryApi } from '../../utils/useBankLibrary';
 import { CustomBankPractice } from './CustomBankPractice';
 import { ImportWorkbench } from './ImportWorkbench';
+import { FluidModal, FluidModalSurface, FluidSegment, FluidSegmented, useModalFocus } from '../motion';
 import './QuizImport.css';
 
 type PortalTab = ImportModalTab;
@@ -43,6 +44,7 @@ interface QuizImportPortalInnerProps {
   setOpen: (open: boolean) => void;
   initialTab: PortalTab;
   onOpenDefault?: () => void;
+  hideLauncher?: boolean;
 }
 
 function QuizImportPortalInner({
@@ -51,7 +53,9 @@ function QuizImportPortalInner({
   setOpen,
   initialTab,
   onOpenDefault,
+  hideLauncher = false,
 }: QuizImportPortalInnerProps) {
+  const dialogRef = useModalFocus(open);
   const [tab, setTab] = useState<PortalTab>(initialTab);
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'success' | 'error' } | null>(
     null,
@@ -154,7 +158,7 @@ function QuizImportPortalInner({
 
   return (
     <>
-      <div className="qi-bar" role="region" aria-label="多题库离线导入扩展栏">
+      {!hideLauncher && <div className="qi-bar" role="region" aria-label="多题库离线导入扩展栏">
         <div className="qi-bar__inner">
           <div className="qi-bar__info">
             <span className="qi-bar__badge">AI 洗题 &amp; 多题库中心</span>
@@ -182,16 +186,20 @@ function QuizImportPortalInner({
             </button>
           </div>
         </div>
-      </div>
+      </div>}
 
-      {open && (
-        <div
+        <FluidModal open={open}
           className="qi-modal-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget) setOpen(false);
           }}
         >
-          <div
+          <FluidModalSurface
+            ref={dialogRef}
+            tabIndex={-1}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") { event.stopPropagation(); setOpen(false); }
+            }}
             data-testid="quiz-import-dialog"
             role="dialog"
             aria-modal="true"
@@ -216,14 +224,16 @@ function QuizImportPortalInner({
             </div>
 
             <div className="qi-tabs" role="tablist">
+              <FluidSegmented id="quiz-import-tabs">
               <button
                 type="button"
                 role="tab"
                 aria-selected={tab === 'import'}
                 data-testid="qi-tab-import"
-                className={`qi-tab${tab === 'import' ? ' is-active' : ''}`}
+                className={`qi-tab fluid-segment-host${tab === 'import' ? ' is-active' : ''}`}
                 onClick={() => setTab('import')}
               >
+                {tab === 'import' && <FluidSegment layoutId="quiz-import-pill" />}
                 导入 / AI 洗题
               </button>
               <button
@@ -231,9 +241,10 @@ function QuizImportPortalInner({
                 role="tab"
                 aria-selected={tab === 'banks'}
                 data-testid="qi-tab-banks"
-                className={`qi-tab${tab === 'banks' ? ' is-active' : ''}`}
+                className={`qi-tab fluid-segment-host${tab === 'banks' ? ' is-active' : ''}`}
                 onClick={() => setTab('banks')}
               >
+                {tab === 'banks' && <FluidSegment layoutId="quiz-import-pill" />}
                 我的题库 ({library.banks.length})
               </button>
               {selectedPracticeBank && (
@@ -242,12 +253,14 @@ function QuizImportPortalInner({
                   role="tab"
                   aria-selected={tab === 'practice'}
                   data-testid="qi-tab-practice"
-                  className={`qi-tab${tab === 'practice' ? ' is-active' : ''}`}
+                  className={`qi-tab fluid-segment-host${tab === 'practice' ? ' is-active' : ''}`}
                   onClick={() => setTab('practice')}
                 >
+                  {tab === 'practice' && <FluidSegment layoutId="quiz-import-pill" />}
                   自定义题库刷题：{selectedPracticeBank.name}
                 </button>
               )}
+              </FluidSegmented>
             </div>
 
             <div className={`qi-modal__body${tab === 'import' ? ' qi-modal__body--workbench' : ''}`}>
@@ -647,9 +660,8 @@ function QuizImportPortalInner({
                 />
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </FluidModalSurface>
+        </FluidModal>
     </>
   );
 }
@@ -667,7 +679,7 @@ function QuizImportPortalStandalone() {
   );
 }
 
-export function QuizImportPortal() {
+export function QuizImportPortal({ hideLauncher = false }: { hideLauncher?: boolean } = {}) {
   const ctx = useOptionalBankLibraryContext();
   if (ctx) {
     return (
@@ -676,6 +688,7 @@ export function QuizImportPortal() {
         open={ctx.importModalOpen}
         setOpen={ctx.setImportModalOpen}
         initialTab={ctx.importInitialTab}
+        hideLauncher={hideLauncher}
         onOpenDefault={() => ctx.openImportModal('import')}
       />
     );

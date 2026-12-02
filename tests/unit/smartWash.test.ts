@@ -686,7 +686,10 @@ describe('Smart Import & AI Washing Workbench (M2)', () => {
     });
     await flushMicrotasks();
 
-    expect(container.querySelector('[data-testid="quiz-import-dialog"]')).toBeNull();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.querySelector('[data-testid="quiz-import-dialog"]')).toBeNull();
+    });
     expect(getCtx()!.importModalOpen).toBe(false);
     expect(getCtx()!.activeBank.name).toBe('上下文联动题库');
     expect(window.location.hash).toBe('#/quiz');
@@ -837,7 +840,10 @@ describe('Smart Import & AI Washing Workbench (M2)', () => {
     await act(async () => {
       (container.querySelector('[data-testid="btn-close-quiz-import"]') as HTMLButtonElement).click();
     });
-    expect(container.querySelector('[data-testid="quiz-import-dialog"]')).toBeNull();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.querySelector('[data-testid="quiz-import-dialog"]')).toBeNull();
+    });
 
     // Reopen via btn-open-quiz-import -> must open on 'import' tab (not stale 'banks')
     await act(async () => {

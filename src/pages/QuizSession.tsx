@@ -1,3 +1,5 @@
+import { motion, useReducedMotionConfig } from 'motion/react';
+import { EASE_QUESTION_SWITCH, FluidExpand, SPRING_SNAPPY, SPRING_TACTILE } from '../components/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChapterMeta, MasteryLevel, Question, UserRecord, UserStore } from '../types/quiz';
 import {
@@ -96,6 +98,10 @@ export function QuizSession({
   const total = queue.length;
 
   const [currentIndex, setCurrentIndex] = useState(0);
+  const navigationIndex = useRef(0);
+  const finished = useRef(false);
+  const reducedMotion = useReducedMotionConfig();
+  const primaryTap = reducedMotion ? undefined : { scale: 0.97 };
   const [sessionAnswers, setSessionAnswers] = useState<Record<string, UserRecord>>({});
   const [sessionMastery, setSessionMastery] = useState<Record<string, MasteryLevel>>({});
   const [multiDrafts, setMultiDrafts] = useState<Record<string, number[]>>({});
@@ -164,6 +170,8 @@ export function QuizSession({
 
   const finishSession = useCallback(
     (latestAnswers: Record<string, UserRecord>, latestMastery: Record<string, MasteryLevel>) => {
+      if (finished.current) return;
+      finished.current = true;
       const finalElapsed = Math.max(0, Date.now() - startedAtRef.current);
       const result = computeSessionResult(queue, latestAnswers, finalElapsed);
       onFinish({
@@ -179,16 +187,18 @@ export function QuizSession({
   );
 
   const handlePrev = useCallback(() => {
-    setCurrentIndex((prev) => (prev > 0 ? prev - 1 : 0));
+    navigationIndex.current = Math.max(0, navigationIndex.current - 1);
+    setCurrentIndex(navigationIndex.current);
   }, []);
 
   const handleNext = useCallback(() => {
-    if (safeIndex < total - 1) {
-      setCurrentIndex(safeIndex + 1);
+    if (navigationIndex.current < total - 1) {
+      navigationIndex.current += 1;
+      setCurrentIndex(navigationIndex.current);
     } else {
       finishSession(sessionAnswers, sessionMastery);
     }
-  }, [finishSession, safeIndex, sessionAnswers, sessionMastery, total]);
+  }, [finishSession, sessionAnswers, sessionMastery, total]);
 
   const handleSelfCheck = useCallback(
     (level: MasteryLevel) => {
@@ -414,7 +424,7 @@ export function QuizSession({
       }
       if (
         document.querySelector(
-          '[role="dialog"][aria-modal="true"], dialog[open], .api-modal-backdrop, .auth-modal-backdrop, .qi-modal-backdrop, .wb-modal-backdrop',
+          '[aria-modal="true"]:not([data-fluid-exiting], [data-fluid-exiting] *), dialog[open], .wb-modal-backdrop',
         )
       ) {
         return;
@@ -618,6 +628,9 @@ export function QuizSession({
         : (multiDrafts[q.id] ?? [])
       : [];
   const selectedMultiSet = new Set(selectedMulti);
+  const multiSubmitDisabled = isGraded || selectedMulti.length === 0;
+  const shortSubmitDisabled = shortAiLoading || !(shortDrafts[q.id] ?? '').trim();
+  const mobileSubmitDisabled = q.type === 'multi' ? multiSubmitDisabled : shortSubmitDisabled;
   const correctMultiSet =
     q.type === 'multi' && Array.isArray(q.answer) ? new Set<number>(q.answer) : new Set<number>();
 
@@ -680,7 +693,10 @@ export function QuizSession({
 
       <div className={`workspace-layout${tutor.drawerOpen ? ' has-drawer' : ''}`}>
         <div className="workspace-main">
-          <article className="question-card">
+          <motion.article key={q.id} className="question-card"
+            initial={reducedMotion ? false : { opacity: 0.65, y: 4 }}
+            animate={{ opacity: 1, y: 0 }} transition={EASE_QUESTION_SWITCH}
+          >
             <div className="question-card__head">
               <div className="question-card__tags">
                 <span className="pill pill--index">第 {safeIndex + 1} 题</span>
@@ -731,12 +747,16 @@ export function QuizSession({
                         ? ' is-selected'
                         : '';
                   return (
-                    <button
+                    <motion.button
                       key={idx}
                       type="button"
                       data-testid={`quiz-option-${idx}`}
                       disabled={isGraded}
                       className={`option-btn${stateCls}`}
+                      initial={false}
+                      whileTap={!isGraded && !reducedMotion ? { scale: 0.985 } : undefined}
+                      animate={{ x: !reducedMotion && (isUserWrong) ? [0, -5, 5, -3, 3, 0] : 0 }}
+                      transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                       onClick={() => handleChoicePick(idx)}
                     >
                       <span className="option-btn__badge" aria-hidden="true">
@@ -746,15 +766,15 @@ export function QuizSession({
                         <RichContent inline content={optText} />
                       </span>
                       {isGraded && (isCorrectOption || isUserWrong) && (
-                        <span className="option-btn__mark" aria-hidden="true">
+                        <motion.span className="option-btn__mark" aria-hidden="true" initial={reducedMotion ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING_SNAPPY}>
                           <Icon
                             name={isCorrectOption ? 'check' : 'x'}
                             size={16}
                             strokeWidth={2.4}
                           />
-                        </span>
+                        </motion.span>
                       )}
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -781,13 +801,17 @@ export function QuizSession({
                       markText = '✕';
                     }
                     return (
-                      <button
+                      <motion.button
                         key={idx}
                         type="button"
                         data-testid={`quiz-option-${idx}`}
                         aria-pressed={picked ? 'true' : 'false'}
                         disabled={isGraded}
                         className={`option-btn option-btn--multi${stateCls}`}
+                        initial={false}
+                        whileTap={!isGraded && !reducedMotion ? { scale: 0.985 } : undefined}
+                        animate={{ x: !reducedMotion && stateCls === ' is-wrong' ? [0, -5, 5, -3, 3, 0] : 0 }}
+                        transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                         onClick={() => handleMultiToggle(idx)}
                       >
                         <span className="option-btn__badge" aria-hidden="true">
@@ -805,28 +829,30 @@ export function QuizSession({
                           </span>
                         ) : (
                           markText && (
-                            <span className="option-btn__mark" aria-hidden="true">
+                            <motion.span className="option-btn__mark" aria-hidden="true" initial={reducedMotion ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING_SNAPPY}>
                               {markText}
-                            </span>
+                            </motion.span>
                           )
                         )}
-                      </button>
+                      </motion.button>
                     );
                   })}
                 </div>
 
                 <div className="multi-submit-row">
-                  <button
+                  <motion.button
                     type="button"
                     data-testid="btn-submit-multi"
                     className="btn btn--primary"
-                    disabled={isGraded || selectedMulti.length === 0}
+                    disabled={multiSubmitDisabled}
+                    whileTap={multiSubmitDisabled ? undefined : primaryTap}
+                    transition={SPRING_TACTILE}
                     onClick={handleSubmitMulti}
                   >
                     <Icon name="checkSquare" size={16} />
                     确认提交
                     {!isGraded && selectedMulti.length > 0 ? `（已选 ${selectedMulti.length} 项）` : ''}
-                  </button>
+                  </motion.button>
                   {!isGraded && (
                     <span className="multi-hint">可多选，选齐全部正确项后点击“确认提交”判分</span>
                   )}
@@ -842,22 +868,28 @@ export function QuizSession({
                     isGraded && currentRecord?.choice === val && q.answer !== val;
                   const stateCls = isCorrectVal ? ' is-correct' : isWrongVal ? ' is-wrong' : '';
                   return (
-                    <button
+                    <motion.button
                       key={String(val)}
                       type="button"
                       data-testid={val ? 'tf-btn-true' : 'tf-btn-false'}
                       disabled={isGraded}
                       className={`tf-btn${stateCls}`}
+                      initial={false}
+                      whileTap={!isGraded && !reducedMotion ? { scale: 0.985 } : undefined}
+                      animate={{ x: !reducedMotion && (isWrongVal) ? [0, -5, 5, -3, 3, 0] : 0 }}
+                      transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                       onClick={() => handleTfPick(val)}
                     >
-                      <span className="tf-btn__icon" aria-hidden="true">
+                      <motion.span className="tf-btn__icon" aria-hidden="true" initial={false}
+                        animate={{ scale: isCorrectVal && !reducedMotion ? [0.6, 1] : 1 }} transition={SPRING_SNAPPY}
+                      >
                         <Icon name={val ? 'check' : 'x'} size={18} strokeWidth={2.4} />
-                      </span>
+                      </motion.span>
                       <span>{val ? '正确' : '错误'}</span>
                       <kbd className="tf-btn__kbd" aria-hidden="true">
                         {val ? '1' : '0'}
                       </kbd>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -906,15 +938,17 @@ export function QuizSession({
                       <p data-testid="short-ai-cost-hint" className="short-ai-cost-hint">
                         AI 批改模式 · 点击提交后将调用当前 API 并消耗少量 Token，可随时切回免费三级自评
                       </p>
-                      <button
+                      <motion.button
                         type="button"
                         data-testid="short-ai-submit"
                         className="btn btn--primary"
-                        disabled={shortAiLoading || !(shortDrafts[q.id] ?? '').trim()}
+                        disabled={shortSubmitDisabled}
+                        whileTap={shortSubmitDisabled ? undefined : primaryTap}
+                        transition={SPRING_TACTILE}
                         onClick={() => void handleSubmitShortAi()}
                       >
                         {shortAiLoading ? 'AI 批改中...' : '提交 AI 批改'}
-                      </button>
+                      </motion.button>
                     </div>
 
                     {shortAiError?.kind === 'missing-key' && (
@@ -972,15 +1006,17 @@ export function QuizSession({
                     <p className="reveal-box__tip">
                       建议先在脑海或草稿中梳理核心采分关键词，再展开标准参考答案对照自评。
                     </p>
-                    <button
+                    <motion.button
                       type="button"
                       data-testid="btn-reveal-answer"
                       className="btn btn--primary"
+                      whileTap={primaryTap}
+                      transition={SPRING_TACTILE}
                       onClick={handleReveal}
                     >
                       <Icon name="sparkles" size={16} />
                       显示参考答案
-                    </button>
+                    </motion.button>
                   </div>
                 )}
 
@@ -1016,7 +1052,7 @@ export function QuizSession({
                 )}
               </div>
             )}
-          </article>
+          </motion.article>
 
           <div data-testid="workspace-mobile-bar" className="session-nav-bar workspace-mobile-bar">
             <button
@@ -1037,24 +1073,22 @@ export function QuizSession({
 
             {((q.type === 'multi' && !isGraded) ||
               (!isObjectiveQuestion(q.type) && isShortAiMode && !shortAiResults[q.id])) && (
-              <button
+              <motion.button
                 type="button"
                 data-testid="mobile-btn-submit"
                 className="btn btn--primary mobile-only-bar-btn"
-                disabled={
-                  q.type === 'multi'
-                    ? selectedMulti.length === 0
-                    : shortAiLoading || !(shortDrafts[q.id] ?? '').trim()
-                }
+                disabled={mobileSubmitDisabled}
+                whileTap={mobileSubmitDisabled ? undefined : primaryTap}
+                transition={SPRING_TACTILE}
                 onClick={
                   q.type === 'multi' ? handleSubmitMulti : () => void handleSubmitShortAi()
                 }
               >
                 {!isObjectiveQuestion(q.type) && shortAiLoading ? '批改中' : '提交'}
-              </button>
+              </motion.button>
             )}
 
-            <button
+            <motion.button whileTap={primaryTap} transition={SPRING_TACTILE}
               type="button"
               data-testid="btn-next"
               className="btn btn--primary"
@@ -1062,7 +1096,7 @@ export function QuizSession({
             >
               {isLast ? '看结果' : '下一题'}
               <Icon name="arrowRight" size={16} />
-            </button>
+            </motion.button>
 
             {!isLast && (
               <button
@@ -1080,7 +1114,8 @@ export function QuizSession({
             className={`question-card answer-analysis-card${hasAnswerAnalysisContent ? '' : ' answer-analysis-card--empty'}`}
             aria-label="答案解析与 AI 助教"
           >
-            {isObjectiveQuestion(q.type) && isGraded && currentRecord && (
+            <FluidExpand key={"feedback:" + q.id} open={Boolean(isObjectiveQuestion(q.type) && isGraded && currentRecord)}>
+            {isObjectiveQuestion(q.type) && currentRecord && (
               <div
                 data-testid="quiz-feedback"
                 className={`quiz-feedback ${currentRecord.ok === 1 ? 'is-correct' : 'is-wrong'}`}
@@ -1113,6 +1148,7 @@ export function QuizSession({
                 {q.source?.note && <div className="quiz-feedback__note">补充说明：{q.source.note}</div>}
               </div>
             )}
+            </FluidExpand>
 
             {!isObjectiveQuestion(q.type) && isShortAiMode && shortAiResults[q.id] && (
               <div className="short-ai-panel">
@@ -1195,7 +1231,7 @@ export function QuizSession({
               </div>
             )}
 
-            {!isObjectiveQuestion(q.type) && isRevealed && (
+            <FluidExpand key={'reference:' + q.id} open={!isObjectiveQuestion(q.type) && isRevealed}>
               <div data-testid="q-ref-answer" className="ref-answer-card">
                 <div className="ref-answer-card__section">
                   <div className="ref-answer-card__label">标准参考答案</div>
@@ -1224,7 +1260,7 @@ export function QuizSession({
                   </div>
                 )}
               </div>
-            )}
+            </FluidExpand>
 
             <div className="ai-workspace-controls">
               <label className="workspace-auto-toggle">
@@ -1248,7 +1284,9 @@ export function QuizSession({
               </button>
             </div>
 
-            <AiTutorInlinePanel tutor={tutor} />
+            <FluidExpand key={'tutor:' + q.id} open={!isObjectiveQuestion(q.type) || tutor.drawerOpen || isGraded}>
+              <AiTutorInlinePanel tutor={tutor} />
+            </FluidExpand>
           </section>
 
           {sheetOpen && (
@@ -1304,7 +1342,7 @@ export function QuizSession({
                         data-fav={starred ? 'true' : 'false'}
                         aria-current={isCurrent ? 'step' : undefined}
                         className={`sheet-btn sheet-btn--${status}${starred ? ' is-fav' : ''}${isCurrent ? ' is-current' : ''}`}
-                        onClick={() => setCurrentIndex(idx)}
+                        onClick={() => { navigationIndex.current = idx; setCurrentIndex(idx); }}
                       >
                         {idx + 1}
                       </button>
