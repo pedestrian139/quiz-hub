@@ -1,0 +1,75 @@
+.site-masthead:has(.topnav-shell) {
+  position: relative;
+  z-index: 40;
+}
+
+.topnav-shell {
+  background: var(--apple-bg-glass);
+  backdrop-filter: var(--apple-glass-blur);
+  border-bottom: 1px solid var(--apple-border-subtle);
+}
+
+.topnav-shell__inner {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vw, 24px);
+  min-height: 56px;
+  max-width: 1140px;
+  margin-inline: auto;
+  padding: 6px clamp(10px, 2.1vw, 22px);
+}
+
+.topnav-shell__leading,
+.topnav-shell__nav,
+.topnav-shell__tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+}
+
+.topnav-shell__tools { margin-inline-start: auto; }
+.topnav-shell__brand {
+  color: var(--apple-text-primary);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.topnav-shell__tab,
+.topnav-shell__back,
+.topnav-shell__search,
+.topnav-shell__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--apple-radius-pill);
+  background: transparent;
+  color: var(--apple-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 180ms ease;
+}
+
+.topnav-shell__tab:hover,
+.topnav-shell__back:hover,
+.topnav-shell__search:hover,
+.topnav-shell__icon:hover { background: var(--apple-bg-hover); color: var(--apple-text-primary); }
+.topnav-shell__tab[aria-current] { color: var(--apple-text-primary); }
+.topnav-shell__back { color: var(--apple-accent-text); padding-inline-start: 5px; }
+.topnav-shell__icon { width: 38px; padding: 0; }
+.topnav-shell__avatar { background: var(--apple-bg-muted); border-color: var(--apple-border-subtle); color: var(--apple-text-primary); }
+.topnav-shell__search { background: var(--apple-bg-subtle); border-color: var(--apple-border-subtle); }
+.topnav-shell__search kbd { font: 11px var(--apple-font-mono); opacity: 0.8; }
+
+@media (max-width: 767px) {
+  .topnav-shell__icon, .topnav-shell__search { width: 44px; min-height: 44px; padding: 0; }
+  .topnav-shell__back { min-height: 44px; }
+}

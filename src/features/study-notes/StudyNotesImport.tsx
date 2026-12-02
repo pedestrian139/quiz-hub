@@ -13,10 +13,11 @@ import {
   MAX_STUDY_NOTES_INPUT_LENGTH,
   requestOpenApiSettings,
   subscribeApiConfig,
-  synthesizeStudyNotes,
   type ApiConfig,
 } from '../../services';
+import { synthesizeStudyNotes } from '../../services/studyNotesAiService';
 import { StudyNotesDialog } from './StudyNotesDialog';
+import { FluidSegment, FluidSegmented } from '../../components/motion';
 import {
   buildManualStudyNoteDraft,
   mergeAppendedStudyNote,
@@ -264,9 +265,11 @@ export function StudyNotesImport({
 
         <div className="study-import__body">
           <div className="study-import__tabs" role="tablist" aria-label="导入方式">
+            <FluidSegmented id="study-import-tabs">
             {TABS.map((value) => (
               <button
                 key={value}
+                className="fluid-segment-host"
                 ref={(el) => {
                   if (el) tabButtonsRef.current[value] = el;
                 }}
@@ -279,10 +282,12 @@ export function StudyNotesImport({
                 onKeyDown={onTabKey}
                 onClick={() => switchTab(value)}
               >
+                {tab === value && <FluidSegment layoutId="study-import-pill" />}
                 <Icon name={value === 'direct' ? 'fileText' : 'sparkles'} size={17} />
                 <span>{value === 'direct' ? '直接导入文档 / Markdown' : 'AI 智能整理资料'}</span>
               </button>
             ))}
+            </FluidSegmented>
           </div>
 
           <div className="study-import__workbench">

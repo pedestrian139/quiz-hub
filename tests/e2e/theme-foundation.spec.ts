@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test';
 import { assertFullLayoutAudit } from './helpers/audit.ts';
 import { FIXTURE_BANK, seedFixtureBank } from './helpers/fixtureBank.ts';
 import { expect, test } from './helpers/fixtures.ts';
@@ -7,7 +8,6 @@ import {
   btnStar,
   closeMobileSidebar,
   gotoRoute,
-  isMobileViewport,
   modeCard,
   openApiSettingsModal,
   openMobileSidebar,
@@ -147,7 +147,6 @@ test.describe('Apple Light & BMW Dark Theme Audit', () => {
     page,
   }) => {
     const stemMap = buildQuestionStemMap(FIXTURE_BANK);
-    const mobile = isMobileViewport(page);
 
     await seedFixtureBank(page, FIXTURE_BANK, makeEmptyStore(), { targetHashRoute: '#/' });
     await switchThemeMode(page, 'dark');
@@ -170,12 +169,7 @@ test.describe('Apple Light & BMW Dark Theme Audit', () => {
 
       const expectedBtnBg = mode === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 113, 227)';
       const expectedBtnFg = mode === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)';
-      const selectors = mobile
-        ? ['.qi-trigger-btn', '.wb-launcher-btn']
-        : ['.qi-trigger-btn', '.wb-launcher-btn', '.auth-btn--primary'];
-
-      for (const sel of selectors) {
-        const locator = page.locator(sel).first();
+      const assertSolidButton = async (locator: Locator) => {
         await expect(locator).toBeVisible();
         await expect(locator).toHaveCSS('background-color', expectedBtnBg);
         await expect(locator).toHaveCSS('color', expectedBtnFg);
@@ -203,18 +197,15 @@ test.describe('Apple Light & BMW Dark Theme Audit', () => {
             ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
           };
         });
-        expect(metrics, `Expected visible solid button for ${sel}`).not.toBeNull();
+        expect(metrics, `Expected visible solid button for ${locator}`).not.toBeNull();
         expect(metrics!.ratio).toBeGreaterThanOrEqual(4.5);
-      }
+      };
 
-      if (mobile) {
-        await openMobileSidebar(page);
-        const authPrimary = page.getByTestId('auth-open-btn');
-        await expect(authPrimary).toBeVisible();
-        await expect(authPrimary).toHaveCSS('background-color', expectedBtnBg);
-        await expect(authPrimary).toHaveCSS('color', expectedBtnFg);
-        await closeMobileSidebar(page);
-      }
+      await assertSolidButton(page.getByRole('button', { name: 'AI 智能洗题 / 导入', exact: true }));
+      await assertSolidButton(page.locator('.wb-launcher-btn').first());
+      await openMobileSidebar(page);
+      await assertSolidButton(page.getByTestId('auth-open-btn'));
+      await closeMobileSidebar(page);
     };
 
     await inspectPaletteAndButtonContrast('light');

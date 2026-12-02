@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { FluidModal, FluidModalSurface, useModalFocus } from '../motion';
 import { isAccountPracticeScope } from '../../core/practiceScope';
 import { usePracticeScope } from '../../hooks/practiceScope';
 import {
@@ -170,6 +171,7 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
     return () => window.removeEventListener('keydown', onKeyDownCapture, true);
   }, [busy, onClose, open]);
 
+  const dialogRef = useModalFocus(open);
   const preset = getProviderPreset(draft.provider);
   const presetModels = useMemo(() => getPresetModelMetas(preset), [preset]);
   const usingDynamicModels = remoteModels.length > 0;
@@ -210,7 +212,7 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
     draft.model.trim().length > 0 &&
     !remoteModels.some((m) => m.id === draft.model.trim());
 
-  if (!open || typeof document === 'undefined') {
+  if (typeof document === 'undefined') {
     return null;
   }
 
@@ -503,7 +505,7 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
         : '当前存储方式：未配置（保存后默认加密同步至云端）';
 
   return createPortal(
-    <div
+    <FluidModal open={open}
       className="api-modal-backdrop"
       data-testid="api-settings-backdrop"
       onMouseDown={(e) => {
@@ -513,7 +515,9 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
         }
       }}
     >
-      <div
+      <FluidModalSurface
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="api-settings-title"
@@ -987,8 +991,8 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
             </div>
           </div>
         </form>
-      </div>
-    </div>,
+      </FluidModalSurface>
+    </FluidModal>,
     document.body,
   );
 }

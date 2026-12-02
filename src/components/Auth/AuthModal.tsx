@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { MotionConfig } from 'motion/react';
+import { FluidModal, FluidModalSurface } from '../motion';
 import {
   detectAccountInput,
   isAuthConfigured,
@@ -142,7 +144,7 @@ export function AuthModal({ open: controlledOpen, initialMode, onClose, onAuthSu
     }
   }, [pendingVerifyEmail]);
 
-  if (!isOpen || typeof document === 'undefined') return null;
+  if (typeof document === 'undefined') return null;
 
   const configured = isAuthConfigured();
   const isLoginFlow = mode === 'login' || mode === 'guest-login';
@@ -411,12 +413,13 @@ export function AuthModal({ open: controlledOpen, initialMode, onClose, onAuthSu
       : copy.submit;
 
   return createPortal(
-    <div
+    <MotionConfig reducedMotion="user">
+    <FluidModal open={isOpen}
       className="auth-modal-backdrop"
       data-testid="auth-modal-backdrop"
       onClick={(event) => { if (event.target === event.currentTarget) close(); }}
     >
-      <div
+      <FluidModalSurface
         ref={dialogRef}
         tabIndex={-1}
         className="auth-modal"
@@ -735,8 +738,9 @@ export function AuthModal({ open: controlledOpen, initialMode, onClose, onAuthSu
             </div>
           )}
         </div>
-      </div>
-    </div>,
+      </FluidModalSurface>
+    </FluidModal>
+    </MotionConfig>,
     document.body,
   );
 }

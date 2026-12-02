@@ -34,7 +34,7 @@
   padding: 3px 10px;
   border-radius: var(--apple-radius-pill);
   background: var(--apple-bg-muted);
-  color: var(--apple-text-secondary);
+  color: var(--apple-text-primary);
   border: 1px solid var(--apple-border-subtle);
   font-size: 12px;
   font-weight: 650;
@@ -43,7 +43,6 @@
 
 .wb-launcher-bar__badge.is-attention {
   background: var(--apple-bad-soft);
-  color: var(--apple-bad-text);
   border-color: var(--apple-bad-border);
 }
 
@@ -800,7 +799,7 @@
 .wb-feedback--ok {
   background: var(--apple-ok-soft);
   border: 1px solid var(--apple-ok-border);
-  color: var(--apple-ok);
+  color: var(--apple-ok-solid);
 }
 
 .wb-feedback--bad {
@@ -824,7 +823,7 @@
 }
 
 .wb-explanation__answer {
-  color: var(--apple-ok);
+  color: var(--apple-ok-solid);
   font-weight: 650;
 }
 

@@ -171,7 +171,10 @@ describe('ImportWorkbench duplicate detection prompt', () => {
       (container.querySelector('[data-testid="btn-confirm-import-sticky"]') as HTMLButtonElement).click();
     });
 
-    expect(container.querySelector('[data-testid="import-duplicate-dialog"]')).toBeNull();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.querySelector('[data-testid="import-duplicate-dialog"]')).toBeNull();
+    });
     expect(commits).toHaveLength(1);
     expect(commits[0]!.mode).toBe('new');
     if (commits[0]!.mode === 'new') {
@@ -205,7 +208,10 @@ describe('ImportWorkbench duplicate detection prompt', () => {
       (container.querySelector('[data-testid="btn-confirm-import-sticky"]') as HTMLButtonElement).click();
     });
 
-    expect(container.querySelector('[data-testid="import-duplicate-dialog"]')).toBeNull();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.querySelector('[data-testid="import-duplicate-dialog"]')).toBeNull();
+    });
     expect(commits).toHaveLength(1);
     expect(commits[0]!.mode).toBe('existing');
   });
@@ -248,7 +254,10 @@ describe('ImportWorkbench duplicate detection prompt', () => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    expect(container.querySelector('[data-testid="import-duplicate-dialog"]')).toBeNull();
+    await vi.waitFor(async () => {
+      await act(async () => {});
+      expect(container.querySelector('[data-testid="import-duplicate-dialog"]')).toBeNull();
+    });
     expect(container.querySelector('[data-testid="import-preview"]')).not.toBeNull();
 
     // Re-trigger and click "直接使用已有题库"

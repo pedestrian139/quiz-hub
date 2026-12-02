@@ -31,7 +31,9 @@ import {
   bankSwitcher,
   btnConfirmImportSticky,
   btnNext,
-  btnOpenQuizImport,
+  openQuizImportWorkbench,
+  openMobileSidebar,
+  selectWorkbenchOption,
   btnPrev,
   btnStar,
   draftAiInferred,
@@ -70,7 +72,7 @@ import {
 } from './helpers/storage.ts';
 
 async function openSmartImportPasteTab(page: Page): Promise<void> {
-  await btnOpenQuizImport(page).click();
+  await openQuizImportWorkbench(page);
   await expect(quizImportDialog(page)).toBeVisible();
   const pasteTab = importTab(page, 'paste');
   if (await pasteTab.isVisible()) {
@@ -200,10 +202,11 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
     const bodyText = await page.locator('body').innerText();
     expect(bodyText).not.toContain('人工智能导论');
 
+    await openMobileSidebar(page);
     const authBtn = page.getByTestId('auth-open-btn');
     if (await authBtn.isVisible()) {
       await authBtn.click();
-      const dialog = page.getByRole('dialog');
+      const dialog = page.getByTestId('auth-modal');
       await expect(dialog).toBeVisible();
       await expect(dialog).toContainText('QuizHub');
       expect(await dialog.innerText()).not.toContain('人工智能导论');
@@ -244,7 +247,7 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
       expect(matched, `Expected onboarding bank question matching "${anchor}"`).toBeDefined();
     }
     await gotoRoute(page, '#/quiz');
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
     await expect(quizProgressText(page)).toContainText(`1 / ${onboardingBank.questions.length}`);
 
@@ -380,7 +383,7 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
     await installMockLlm(page);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await expect(quizImportDialog(page)).toBeVisible();
 
     await bankImportFileInput(page).setInputFiles(makeTxtUploadFile('txt-wash-bank.txt'));
@@ -413,7 +416,7 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
     await installMockLlm(page);
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await expect(quizImportDialog(page)).toBeVisible();
 
     await bankImportFileInput(page).setInputFiles(makeMdUploadFile('md-wash-bank.md'));
@@ -488,7 +491,7 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
       targetHashRoute: '#/quiz',
     });
 
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
 
     const stem = qStem(page);
@@ -594,8 +597,8 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
       targetHashRoute: '#/quiz',
     });
 
-    await filterCount(page).selectOption('10');
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterCount(page), '10');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'choice').click();
 
     const mobileBar = workspaceMobileBar(page);
@@ -628,8 +631,8 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
     });
     const mockLlm = await installMockLlm(page);
 
-    await filterCount(page).selectOption('10');
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterCount(page), '10');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'choice').click();
 
     await quizOption(page, 0).click();
@@ -655,15 +658,11 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
 
     const streamReqs = mockLlm.requests.filter((r) => r.body?.stream === true);
     expect(streamReqs).toHaveLength(1);
-    const accountButton = page.getByTestId('auth-open-btn');
-    if (await accountButton.isVisible()) {
-      await page.evaluate(() => window.scrollTo({ top: 60, behavior: 'instant' }));
-      const settingsBox = await page.getByTestId('btn-api-settings').boundingBox();
-      const accountBox = await accountButton.boundingBox();
-      expect(settingsBox).not.toBeNull();
-      expect(accountBox).not.toBeNull();
-      expect(boxesOverlap(settingsBox!, accountBox!)).toBe(false);
-    }
+    const searchBox = await page.getByTestId('global-search-trigger').boundingBox();
+    const accountBox = await page.getByTestId('right-sidebar-toggle').boundingBox();
+    expect(searchBox).not.toBeNull();
+    expect(accountBox).not.toBeNull();
+    expect(boxesOverlap(searchBox!, accountBox!)).toBe(false);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await assertFullLayoutAudit(page);
   });
@@ -680,7 +679,7 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
     });
     const mockLlm = await installMockLlm(page);
 
-    await filterCount(page).selectOption('10');
+    await selectWorkbenchOption(filterCount(page), '10');
     await modeCard(page, 'choice').click();
     await quizOption(page, 0).click();
 
@@ -708,7 +707,7 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
     });
     const mockLlm = await installMockLlm(page);
 
-    await filterCount(page).selectOption('10');
+    await selectWorkbenchOption(filterCount(page), '10');
     await modeCard(page, 'choice').click();
     await quizOption(page, 0).click();
 
@@ -744,7 +743,7 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
     });
     await installMockLlm(page);
 
-    await filterCount(page).selectOption('10');
+    await selectWorkbenchOption(filterCount(page), '10');
     await modeCard(page, 'choice').click();
     await quizOption(page, 0).click();
 

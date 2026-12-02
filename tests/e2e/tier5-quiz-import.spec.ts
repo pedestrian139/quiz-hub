@@ -1,3 +1,4 @@
+import { selectWorkbenchOption } from './helpers/selectors.ts';
 import fs from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import {
@@ -21,7 +22,7 @@ import {
   btnConfirmImportSticky,
   btnDeleteBank,
   btnNext,
-  btnOpenQuizImport,
+  openQuizImportWorkbench,
   btnResultHome,
   btnStar,
   chapterChip,
@@ -187,7 +188,7 @@ async function switchBankViaSwitcher(
   await expect(switcher).toBeVisible();
   const tagName = await switcher.evaluate((el) => el.tagName.toLowerCase());
   if (tagName === 'select') {
-    await switcher.selectOption(targetBankId);
+    await selectWorkbenchOption(switcher, targetBankId);
     return;
   }
   await switcher.click();
@@ -210,7 +211,7 @@ test.describe('Tier 5: Multi-Format Quiz Import & Unified Workspace Isolation', 
   }, testInfo) => {
     onlyDesktop(testInfo);
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await expect(quizImportDialog(page)).toBeVisible();
 
     await importTab(page, 'paste').click();
@@ -250,12 +251,15 @@ B. HTTP
     await expect(bankSwitcher(page)).toContainText('计算机网络与系统');
     await expect(quizBadgeTotal(page)).toContainText('3');
     await expect(modeCard(page, 'all')).toContainText('3');
+    const chapterFilter = page.getByTestId('chapter-filter-trigger');
+    await chapterFilter.click();
     await expect(chapterChip(page, 1)).toBeVisible();
     await expect(chapterChip(page, 2)).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // Reload page and confirm persistence in IndexedDB
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await qiTab(page, 'banks').click();
     await expect(page.getByTestId('bank-list')).toContainText('计算机网络与系统');
     await expect(page.getByTestId('bank-list')).toContainText('共 3 题');
@@ -266,7 +270,7 @@ B. HTTP
   }, testInfo) => {
     onlyDesktop(testInfo);
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'paste').click();
     await importPasteTextarea(page).fill(`
 # 第一章 隔离测试
@@ -300,7 +304,7 @@ B. 错误选项
     await expect(statCard(page, 'fav')).toContainText('1');
 
     // Verify wrong book in custom bank
-    await navLink(page, 'wrong').click();
+    await statCard(page, 'wrong').click();
     await expect(listItems(page)).toHaveCount(1);
 
     // Switch to built-in onboarding bank via bankSwitcher and confirm isolated stats
@@ -324,7 +328,7 @@ B. 错误选项
   }, testInfo) => {
     onlyDesktop(testInfo);
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
 
     // 1. Download TXT & XLSX templates
     const [txtDownload] = await Promise.all([
@@ -355,7 +359,7 @@ B. 错误选项
     await expect(quizBadgeTotal(page)).toContainText('5');
 
     // 3. Export .quizhub.json share package, delete bank, then re-import share package
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await qiTab(page, 'banks').click();
     const customCard = page.locator('[data-testid^="bank-card-bank-"]').first();
     const cardTestId = await customCard.getAttribute('data-testid');
@@ -422,7 +426,7 @@ B. 错误选项
     );
     await page.reload({ waitUntil: 'domcontentloaded' });
 
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await qiTab(page, 'banks').click();
 
     // Built-in guide card reflects QuizHub onboarding title & is non-deletable
@@ -492,7 +496,7 @@ B. 错误选项
     await gotoRoute(page, '#/');
     await assertFullLayoutAudit(page);
 
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await expect(quizImportDialog(page)).toBeVisible();
     await assertFullLayoutAudit(page);
 

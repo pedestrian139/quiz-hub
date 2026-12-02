@@ -11,13 +11,14 @@ import {
   aiRewashDirtyHint,
   aiWashBtn,
   btnConfirmImportSticky,
-  btnOpenQuizImport,
+  openQuizImportWorkbench,
   draftEdit,
   gotoRoute,
   importPasteTextarea,
   importTab,
   previewDraft,
   quizImportDialog,
+  switchThemeMode,
   washPrefExplain,
   washTargetBankName,
   washTypeCheckbox,
@@ -69,7 +70,7 @@ function buildMultiTypeQuestionsText(count = 4): string {
 }
 
 async function openWorkbenchPaste(page: Page): Promise<void> {
-  await btnOpenQuizImport(page).click();
+  await openQuizImportWorkbench(page);
   await expect(quizImportDialog(page)).toBeVisible();
   await importTab(page, 'paste').click();
 }
@@ -262,7 +263,7 @@ test.describe('ImportWorkbench Apple 3-State Layout, Push-Aside Sidebar & Dual-T
     // Close modal briefly to verify light & dark themes on open workbench
     await page.getByTestId('btn-close-quiz-import').click();
     for (const theme of ['dark', 'light'] as const) {
-      await page.getByTestId(`theme-option-${theme}`).click();
+      await switchThemeMode(page, theme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await openWorkbenchPaste(page);
       await assertFullLayoutAudit(page);
@@ -273,11 +274,7 @@ test.describe('ImportWorkbench Apple 3-State Layout, Push-Aside Sidebar & Dual-T
       const modalBg = await quizImportDialog(page).evaluate(
         (el) => window.getComputedStyle(el).backgroundColor,
       );
-      if (theme === 'dark') {
-        expect(modalBg).toBe('rgb(9, 9, 11)');
-      } else {
-        expect(modalBg).toBe('rgb(250, 250, 250)');
-      }
+      expect(modalBg).toBe(theme === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(245, 245, 247)');
 
       await workbenchSidebarToggle(page).click();
       await assertFullLayoutAudit(page);

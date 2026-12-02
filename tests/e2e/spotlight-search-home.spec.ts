@@ -84,9 +84,9 @@ test('opens Spotlight globally, highlights fuzzy matches, and practices selected
   await expect(dialog).toHaveCount(0);
 });
 
-test('contains the condensed controls, overflow menu and Spotlight in both themes', async ({ page }, testInfo) => {
+test('contains the condensed controls, avatar drawer and Spotlight in both themes', async ({ page }, testInfo) => {
   await gotoRoute(page, '#/quiz');
-  const menuButton = page.getByTestId('progress-menu-trigger');
+  const menuButton = page.getByTestId('right-sidebar-toggle');
   const trigger = page.getByTestId('global-search-trigger');
   if (testInfo.project.name === 'mobile') {
     await expect(trigger.locator('kbd')).toBeHidden();

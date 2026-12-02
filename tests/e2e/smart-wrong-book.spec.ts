@@ -1,3 +1,4 @@
+import { openQuizImportWorkbench, selectWorkbenchOption } from './helpers/selectors.ts';
 import fs from 'node:fs';
 import { expect, test } from './helpers/fixtures.ts';
 import { assertFullLayoutAudit } from './helpers/audit.ts';
@@ -178,7 +179,7 @@ test.describe('Smart Wrong Book (R1-R6)', () => {
 
     // 3. Import a custom bank (with 1 choice + 1 short) and answer both wrong in unified #/quiz workspace AFTERWARD
     //    so custom bank items have newer timestamps while builtin has higher wrongCount (2)
-    await page.getByTestId('btn-open-quiz-import').click();
+    await openQuizImportWorkbench(page);
     await page.getByTestId('import-tab-paste').click();
     await page.getByTestId('import-paste-textarea').fill(`
 # 第一章 智能错题测试
@@ -199,7 +200,7 @@ D. 哈希表
     await page.getByTestId('btn-confirm-import-sticky').or(page.getByTestId('btn-confirm-import')).first().click();
 
     await expect(page.getByTestId('quiz-import-dialog')).toBeHidden({ timeout: 10_000 });
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
     // Question 1 (choice): pick wrong option A (index 0)
     await expect(page.getByTestId('q-stem')).toContainText('后进先出');

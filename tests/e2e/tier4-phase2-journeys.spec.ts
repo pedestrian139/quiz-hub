@@ -44,7 +44,11 @@ import {
   btnConfirmImport,
   btnConfirmImportSticky,
   btnNext,
-  btnOpenQuizImport,
+  openQuizImportWorkbench,
+  selectWorkbenchOption,
+  openApiSettingsModal,
+  openMobileSidebar,
+  closeMobileSidebar,
   draftAiInferred,
   draftDelete,
   draftEdit,
@@ -69,7 +73,6 @@ import {
   statCard,
   washPrefExplain,
   washPrefTags,
-  washTargetBankName,
   workbenchSidebarToggle,
   workspaceMobileBar,
 } from './helpers/selectors.ts';
@@ -111,19 +114,9 @@ async function configureMockApiInModal(
 }
 
 async function confirmImportAndClose(page: Page, bankName?: string): Promise<void> {
-  if (bankName) {
-    const targetNameInput = washTargetBankName(page);
-    if (await targetNameInput.isVisible().catch(() => false)) {
-      await targetNameInput.fill(bankName);
-    } else {
-      const legacyNameInput = page.getByTestId('import-bank-name');
-      if (await legacyNameInput.isVisible().catch(() => false)) {
-        await legacyNameInput.fill(bankName);
-      }
-    }
-  }
   const confirmBtn = btnConfirmImportSticky(page).or(btnConfirmImport(page)).first();
   await expect(confirmBtn).toBeEnabled();
+  if (bankName) await page.getByTestId('import-bank-name').fill(bankName);
   await confirmBtn.click();
 
   await expect(quizImportDialog(page)).toBeHidden({ timeout: 10_000 });
@@ -208,7 +201,7 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
     await expect(quizBadgeTotal(page)).toContainText('3');
     await expect(page.locator('body')).toContainText('QuizHub 使用引导示例题库');
 
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
     await expect(qStem(page).locator('.katex').first()).toBeVisible();
 
@@ -224,7 +217,9 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
     await jumpCta.click();
 
     await configureMockApiInModal(page, 'sk-guest-onboarding', true);
+    await openMobileSidebar(page);
     await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'true');
+    await closeMobileSidebar(page);
 
     // Run manual AI explain + follow-up pill
     const explainArea = explanationContainer(page);
@@ -270,7 +265,7 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
     });
 
     await gotoRoute(page, '#/');
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await expect(quizImportDialog(page)).toBeVisible();
 
     // Step 1: Verify .md file upload works in file tab
@@ -364,8 +359,8 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
       const matched = MARKDOWN_LATEX_BANK.questions.find((q) => q.stem.includes(anchor));
       expect(matched, `Expected MARKDOWN_LATEX_BANK question matching "${anchor}"`).toBeDefined();
     }
-    await expect(bankSwitcher(page)).toHaveValue(FIXTURE_BANK_ID);
-    await filterOrder(page).selectOption('seq');
+    await expect(bankSwitcher(page)).toHaveAttribute('value', FIXTURE_BANK_ID);
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
     await expect(qStem(page).locator('table')).toBeVisible();
     await expect(qStem(page).locator('.katex').first()).toBeVisible();
@@ -400,8 +395,10 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
       .toBe(true);
 
     // Sign in via guest upgrade existing-account flow -> uploads bank, progress & AI analysis to cloud
+    await openMobileSidebar(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-guest-login-btn').click();
+    await openMobileSidebar(page);
     await page.getByTestId('auth-guest-mode-btn').click();
     await page.getByTestId('auth-upgrade-to-login').click();
     await page.getByTestId('auth-account-input').fill(email);
@@ -409,7 +406,9 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
     await page.getByTestId('auth-submit-btn').click();
 
     await expect(page.getByTestId('auth-modal')).toBeHidden();
-    await expect(page.getByTestId('auth-sync-status')).toHaveText(/游客数据已同步|账号已登录/);
+    await openMobileSidebar(page);
+    await expect(page.getByTestId('auth-sync-status')).toHaveText(/游客数据已同步|云端已同步/);
+    await closeMobileSidebar(page);
 
     await expect.poll(() => gateway.getCloudBanks(email).length).toBeGreaterThanOrEqual(1);
     const cloudBank = gateway.getCloudBanks(email)[0]!;
@@ -484,17 +483,18 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
     const stemMap = buildQuestionStemMap(LEGACY_PHASE1_BANK);
 
     await gotoRoute(page, '#/quiz');
+    await openMobileSidebar(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-account-input').fill(email);
     await page.getByTestId('auth-password-input').fill('pass123456');
     await page.getByTestId('auth-submit-btn').click();
     await expect(page.getByTestId('auth-modal')).toBeHidden();
 
-    await page.getByTestId('btn-api-settings').click();
+    await openApiSettingsModal(page);
     await configureMockApiInModal(page, 'sk-legacy-p1-cloud');
     await expect.poll(() => gateway.apiSaveCalls.length).toBe(1);
 
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await importTab(page, 'file').click();
     await bankImportFileInput(page).setInputFiles(
       makeJsonUploadFile('phase1-legacy-export.json', LEGACY_PHASE1_BANK_JSON),
@@ -506,7 +506,7 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
 
     await gotoRoute(page, '#/quiz');
     await switchActiveBank(page, legacyBankId, /Phase 1/);
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'all').click();
 
     await answerCurrentQuestion(page, stemMap, 'wrong');
@@ -533,13 +533,15 @@ test.describe('Tier 4 Phase 2: Real-World Application Journeys (T4-P2-001..T4-P2
     // Clean reload (wipe localStorage/IDB except Supabase auth session) -> hit cached explanation with 0 LLM calls
     await wipeLocalCachesPreserveAuth(page);
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await openMobileSidebar(page);
     await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'true');
+    await closeMobileSidebar(page);
 
     llm.clear();
     await gotoRoute(page, '#/quiz');
     await switchActiveBank(page, legacyBankId, /Phase 1/);
     await expect(statCard(page, 'done')).toContainText('2');
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'choice').click();
     await aiBtnExplain(page).click();
     await expect(explanationContainer(page)).toContainText('核心考点');
