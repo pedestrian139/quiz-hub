@@ -1,0 +1,501 @@
+/* Mobile Right Sidebar Drawer (Monochrome Graphite Pro / Apple HIG) */
+
+.right-sidebar-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+}
+
+.right-sidebar-layer.is-closing {
+  pointer-events: none;
+}
+
+.right-sidebar-backdrop {
+  position: absolute;
+  inset: 0;
+  background: var(--apple-bg-scrim);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.right-sidebar-layer.is-open .right-sidebar-backdrop {
+  opacity: 1;
+}
+
+.right-sidebar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(280px, 84vw);
+  max-width: 100vw;
+  display: flex;
+  flex-direction: column;
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-primary);
+  border-left: 1px solid var(--apple-border-subtle);
+  box-shadow: var(--apple-shadow-modal);
+  transform: translateX(100%);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.right-sidebar-layer.is-open .right-sidebar {
+  transform: translateX(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .right-sidebar-backdrop,
+  .right-sidebar {
+    transition: none;
+  }
+}
+
+.right-sidebar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 54px;
+  padding: 10px 14px 10px 18px;
+  border-bottom: 1px solid var(--apple-border-subtle);
+  flex-shrink: 0;
+}
+
+.right-sidebar__title {
+  font-size: 15px;
+  font-weight: 720;
+  letter-spacing: -0.01em;
+  color: var(--apple-text-primary);
+}
+
+.right-sidebar__close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--apple-radius-pill);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-subtle);
+  color: var(--apple-text-secondary);
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.right-sidebar__close:hover {
+  background: var(--apple-bg-hover);
+  color: var(--apple-text-primary);
+  border-color: var(--apple-border-default);
+}
+
+.right-sidebar__close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--apple-focus-ring);
+}
+
+.right-sidebar__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.right-sidebar__section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.right-sidebar__divider {
+  height: 1px;
+  background: var(--apple-border-subtle);
+  flex-shrink: 0;
+}
+
+.right-sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.right-sidebar__nav-item,
+.right-sidebar__tool-item {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--apple-text-secondary);
+  font-size: 14px;
+  font-weight: 560;
+  text-align: left;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.right-sidebar__nav-item:hover,
+.right-sidebar__tool-item:hover {
+  background: var(--apple-bg-hover);
+  color: var(--apple-text-primary);
+}
+
+.right-sidebar__nav-item:focus-visible,
+.right-sidebar__tool-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--apple-focus-ring);
+}
+
+.right-sidebar__nav-item.is-active {
+  background: var(--apple-bg-muted);
+  color: var(--apple-text-primary);
+  border-color: var(--apple-border-subtle);
+  font-weight: 660;
+}
+
+.right-sidebar__nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+.right-sidebar__nav-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.right-sidebar__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-bg-subtle);
+  border: 1px solid var(--apple-border-subtle);
+  color: var(--apple-text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.right-sidebar__nav-item.is-active .right-sidebar__badge {
+  background: var(--apple-accent-solid);
+  border-color: var(--apple-accent-solid);
+  color: var(--on-solid);
+}
+
+.right-sidebar__chevron {
+  display: inline-flex;
+  align-items: center;
+  color: var(--apple-text-tertiary);
+  flex-shrink: 0;
+}
+
+.right-sidebar__tool-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.right-sidebar__tool-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--apple-text-primary);
+  line-height: 1.3;
+}
+
+.right-sidebar__tool-sub {
+  font-size: 12px;
+  color: var(--apple-text-tertiary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.right-sidebar__theme-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 4px 2px;
+}
+
+.right-sidebar__theme-label {
+  padding-inline: 8px;
+  font-size: 12px;
+  font-weight: 620;
+  color: var(--apple-text-tertiary);
+}
+
+.right-sidebar__theme-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-subtle);
+}
+
+.right-sidebar__theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 4px;
+  border: 1px solid transparent;
+  border-radius: var(--apple-radius-sm);
+  background: transparent;
+  color: var(--apple-text-secondary);
+  font-size: 12.5px;
+  font-weight: 560;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.right-sidebar__theme-btn:hover {
+  color: var(--apple-text-primary);
+}
+
+.right-sidebar__theme-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--apple-focus-ring);
+}
+
+.right-sidebar__theme-btn.is-active {
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-primary);
+  border-color: var(--apple-border-default);
+  font-weight: 660;
+  box-shadow: var(--apple-shadow-sm);
+}
+
+.right-sidebar__account {
+  margin-top: auto;
+}
+
+.right-sidebar__account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-subtle);
+}
+
+.right-sidebar__sync-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--apple-text-secondary);
+}
+
+.right-sidebar__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-text-tertiary);
+  flex-shrink: 0;
+}
+
+.right-sidebar__dot--ok {
+  background: var(--apple-ok);
+}
+
+.right-sidebar__dot--warn {
+  background: var(--apple-warn);
+}
+
+.right-sidebar__dot--bad {
+  background: var(--apple-bad);
+}
+
+.right-sidebar__inline-retry {
+  padding: 2px 8px;
+  border-radius: var(--apple-radius-pill);
+  border: 1px solid var(--apple-bad-border);
+  background: var(--apple-bad-soft);
+  color: var(--apple-bad-text);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.right-sidebar__auth-primary {
+  width: 100%;
+  min-height: 40px;
+  border-radius: var(--apple-radius-md);
+}
+
+.right-sidebar__guest-btn {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid var(--apple-warn-border);
+  background: var(--apple-warn-soft);
+  color: var(--apple-warn);
+  font-size: 13px;
+  font-weight: 650;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.right-sidebar__guest-cta {
+  color: var(--apple-text-primary);
+  font-weight: 600;
+}
+
+.right-sidebar__user-btn {
+  width: 100%;
+  min-height: 42px;
+  padding: 5px 10px 5px 6px;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid var(--apple-border-default);
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-primary);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.right-sidebar__user-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--apple-focus-ring);
+}
+
+.right-sidebar__avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-accent-solid);
+  color: var(--on-solid);
+  font-size: 12px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html[data-theme='dark'] .right-sidebar__avatar {
+  background: var(--apple-bg-muted);
+  color: var(--apple-text-primary);
+  border: 1px solid var(--apple-border-default);
+}
+
+.right-sidebar__user-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.right-sidebar__account-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--apple-border-subtle);
+}
+
+.right-sidebar__bound-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 4px;
+  font-size: 12px;
+  color: var(--apple-text-tertiary);
+}
+
+.right-sidebar__bound-badge {
+  padding: 1px 6px;
+  border-radius: var(--apple-radius-pill);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.right-sidebar__bound-email {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.right-sidebar__account-alert {
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: var(--apple-radius-sm);
+  background: var(--apple-bad-soft);
+  border: 1px solid var(--apple-bad-border);
+  color: var(--apple-bad-text);
+  font-size: 12px;
+}
+
+.right-sidebar__account-action {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: var(--apple-radius-sm);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-primary);
+  font-size: 13px;
+  font-weight: 560;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.right-sidebar__account-action:hover:not(:disabled) {
+  background: var(--apple-bg-hover);
+  border-color: var(--apple-border-default);
+}
+
+.right-sidebar__account-action:disabled {
+  opacity: 0.6;
+}
+
+.right-sidebar__account-action--danger {
+  color: var(--apple-bad-text);
+  border-color: var(--apple-bad-border);
+}
+
+@media print {
+  .right-sidebar-layer {
+    display: none !important;
+  }
+}

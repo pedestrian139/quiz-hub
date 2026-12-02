@@ -14,6 +14,7 @@ import {
 } from './helpers/fixtureBank.ts';
 import {
   chapterChip,
+  clickNav,
   filterCount,
   filterOrder,
   filterOrigin,
@@ -166,10 +167,10 @@ test.describe('Tier 1: Portal Hub, Navigation & Quiz Home (UF01-UF06)', () => {
     onlyMobile(testInfo);
     await gotoRoute(page, '#/');
     await assertFullLayoutAudit(page);
-    await navLink(page, 'quiz').click();
+    await clickNav(page, 'quiz');
     await expect(page).toHaveURL(/#\/quiz/);
     await assertNoHorizontalOverflow(page);
-    await navLink(page, 'notes').click();
+    await clickNav(page, 'notes');
     await expect(page).toHaveURL(/#\/notes/);
     await assertNoHorizontalOverflow(page);
   });

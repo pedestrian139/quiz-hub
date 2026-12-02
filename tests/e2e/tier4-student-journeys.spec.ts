@@ -26,6 +26,7 @@ import {
   btnResultHome,
   btnRevealAnswer,
   btnStar,
+  clickNav,
   ensureAnswerSheetOpen,
   gotoRoute,
   hubCardNotes,
@@ -369,7 +370,7 @@ test.describe('Tier 4: Real-World Student Journeys (T4-001..T4-012)', () => {
     }
     await quizExit(page).click();
 
-    await navLink(page, 'fav').click();
+    await clickNav(page, 'fav');
     await expect(listItems(page)).toHaveCount(3);
     await listItemToggle(listItems(page).first()).click();
     await assertFullLayoutAudit(page);
@@ -379,7 +380,7 @@ test.describe('Tier 4: Real-World Student Journeys (T4-001..T4-012)', () => {
     await btnStar(page).click();
     await quizExit(page).click();
 
-    await navLink(page, 'fav').click();
+    await clickNav(page, 'fav');
     await expect(listItems(page)).toHaveCount(2);
   });
 

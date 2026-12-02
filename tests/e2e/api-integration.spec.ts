@@ -1,6 +1,16 @@
 import { test, expect } from './helpers/fixtures';
 import { assertFullLayoutAudit, assertNoHorizontalOverflow, assertNoOverlappingControls } from './helpers/audit';
-import { gotoRoute, modeCard, quizOption, selfCheckBtn } from './helpers/selectors';
+import {
+  closeMobileSidebar,
+  expectApiConfiguredState,
+  gotoRoute,
+  modeCard,
+  openApiSettingsModal,
+  openMobileSidebar,
+  quizOption,
+  selfCheckBtn,
+  switchThemeMode,
+} from './helpers/selectors';
 import { seedFixtureBank } from './helpers/fixtureBank';
 
 const MOCK_API_BASE = 'https://mock-llm.example.test/v1';
@@ -35,6 +45,7 @@ test.describe('V2 API Integration (feat/api-integration)', () => {
     await assertNoOverlappingControls(page);
 
     const navBtn = page.getByTestId('btn-api-settings');
+    await openMobileSidebar(page);
     await expect(navBtn).toBeVisible();
     await expect(navBtn).toHaveAttribute('data-configured', 'false');
 
@@ -58,11 +69,11 @@ test.describe('V2 API Integration (feat/api-integration)', () => {
 
     await page.getByTestId('api-btn-save').click();
     await expect(modal).toBeHidden();
-    await expect(navBtn).toHaveAttribute('data-configured', 'true');
+    await expectApiConfiguredState(page, 'true');
 
     // Verify persistence across reload and zero leakage into V1 quiz store
     await page.reload();
-    await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', 'true');
+    await expectApiConfiguredState(page, 'true');
     const quizStoreVal = await page.evaluate(() => localStorage.getItem('ai-intro-quiz-v1'));
     expect(quizStoreVal).toBeNull();
   });
@@ -195,13 +206,14 @@ test.describe('V2 API Integration (feat/api-integration)', () => {
     await gotoRoute(page, 'hub');
 
     for (const theme of ['light', 'dark'] as const) {
-      await page.getByTestId(`theme-option-${theme}`).click();
+      await switchThemeMode(page, theme);
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
-      await page.getByTestId('btn-api-settings').click();
+      await openApiSettingsModal(page);
       const modal = page.getByTestId('api-settings-modal');
       await expect(modal).toBeVisible();
       await assertFullLayoutAudit(page);
+      await closeMobileSidebar(page);
 
       const closeRect = await page.getByTestId('api-settings-close').boundingBox();
       expect(closeRect?.width).toBeCloseTo(36, 0);

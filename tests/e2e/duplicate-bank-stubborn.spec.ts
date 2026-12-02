@@ -4,7 +4,12 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './helpers/fixtures';
 import { installAuthGateway } from './helpers/authGateway';
 import { assertFullLayoutAudit } from './helpers/audit';
-import { gotoRoute, navLink } from './helpers/selectors';
+import {
+  clickNav,
+  closeMobileSidebar,
+  ensureMobileAccountControlsVisible,
+  gotoRoute,
+} from './helpers/selectors';
 
 const LEGACY_BANK_PATH = path.resolve(process.cwd(), 'src/data/legacy-ai-intro-bank.json');
 
@@ -57,11 +62,14 @@ function loadDrifted335BankData(options: { mutatePrefix?: string; idPrefix: stri
 }
 
 async function signIn(page: Page, email: string) {
+  await ensureMobileAccountControlsVisible(page);
   await page.getByTestId('auth-open-btn').click();
   await page.getByTestId('auth-account-input').fill(email);
   await page.getByTestId('auth-password-input').fill('pass123456');
   await page.getByTestId('auth-submit-btn').click();
+  await ensureMobileAccountControlsVisible(page);
   await expect(page.getByTestId('user-menu-trigger')).toBeVisible();
+  await closeMobileSidebar(page);
 }
 
 test.describe('Duplicate 335-Bank Prevention (Desktop & Mobile)', () => {
@@ -144,7 +152,7 @@ test.describe('Duplicate 335-Bank Prevention (Desktop & Mobile)', () => {
     expect(targetValue).not.toBe('builtin-ai-intro');
     await switcher.selectOption(targetValue!);
 
-    await navLink(page, 'quiz').click();
+    await clickNav(page, 'quiz');
     await expect(page.getByTestId('stat-done')).toContainText('2');
     await expect(page.getByTestId('stat-wrong')).toContainText('1');
     await expect(page.getByTestId('stat-fav')).toContainText('2');
@@ -156,7 +164,9 @@ test.describe('Duplicate 335-Bank Prevention (Desktop & Mobile)', () => {
 
     // Reload page and confirm builtin-ai-intro & deleted clone do NOT resurrect
     await page.reload({ waitUntil: 'domcontentloaded' });
+    await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('user-menu-trigger')).toBeVisible();
+    await closeMobileSidebar(page);
     await expect.poll(async () => {
       const texts = await switcher.locator('option').allTextContents();
       return texts.filter((t) => t.includes('335 题')).length;

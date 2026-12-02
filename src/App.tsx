@@ -25,10 +25,19 @@ import {
 import { TYPE_NAME } from './data/catalog';
 import { useBankLibraryContext } from './utils/BankLibraryContext';
 import { TopNav } from './components/TopNav';
+import { RightSidebar, useIsMobileViewport } from './components/Sidebar';
+import { ApiSettingsModal } from './components/ApiSettings';
 import { SpotlightSearchModal } from './components/Search/SpotlightSearchModal';
 import { useSpotlightShortcut } from './components/Search/useSpotlightShortcut';
 import { QuizImportPortal } from './components/QuizImport';
 import { UserMenu } from './components/Auth';
+import { usePracticeScope } from './hooks/practiceScope';
+import {
+  loadApiConfig,
+  OPEN_API_SETTINGS_EVENT,
+  subscribeApiConfig,
+  type ApiConfig,
+} from './services';
 import { Icon } from './components/Icons';
 import { RichContent } from './components/RichContent';
 import { pageForRoute, useViewHistory } from './hooks/useViewHistory';
@@ -476,6 +485,8 @@ function QuestionListView({
 
 export default function App() {
   const library = useBankLibraryContext();
+  const practiceScope = usePracticeScope();
+  const isMobile = useIsMobileViewport();
   const viewModel = library.activeViewModel;
   const activeStoreApi = library.storeApiFor(library.activeBankId);
   const { questions, chapterById, allChapterIds } = viewModel;
@@ -490,10 +501,38 @@ export default function App() {
   const route = view.route;
   const quizView = view.route === 'quiz' ? view.quiz : undefined;
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileApiModalOpen, setMobileApiModalOpen] = useState(false);
+  const [mobileApiConfig, setMobileApiConfig] = useState<ApiConfig>(() =>
+    loadApiConfig(practiceScope),
+  );
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
-  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const openSearch = useCallback(() => {
+    setSidebarOpen(false);
+    setSearchOpen(true);
+  }, []);
   const closeSearch = useCallback(() => setSearchOpen(false), []);
   useSpotlightShortcut(searchOpen, openSearch, closeSearch);
+
+  useEffect(() => {
+    setMobileApiConfig(loadApiConfig(practiceScope));
+    const unsubscribe = subscribeApiConfig(setMobileApiConfig, practiceScope);
+    return () => unsubscribe();
+  }, [practiceScope]);
+
+  useEffect(() => {
+    if (!isMobile) {
+      setSidebarOpen(false);
+      setMobileApiModalOpen(false);
+      return undefined;
+    }
+    const onOpenApiRequest = () => {
+      setSidebarOpen(false);
+      setMobileApiModalOpen(true);
+    };
+    window.addEventListener(OPEN_API_SETTINGS_EVENT, onOpenApiRequest);
+    return () => window.removeEventListener(OPEN_API_SETTINGS_EVENT, onOpenApiRequest);
+  }, [isMobile]);
 
   const sessionSeqRef = useRef(1);
   const toastTimerRef = useRef<number | null>(null);
@@ -701,9 +740,32 @@ export default function App() {
           onBack={handleBack}
           searchOpen={searchOpen}
           onOpenSearch={openSearch}
+          isMobile={isMobile}
+          sidebarOpen={sidebarOpen}
+          onOpenSidebar={() => setSidebarOpen(true)}
         />
-        <UserMenu />
+        {!isMobile && <UserMenu />}
       </div>
+      {isMobile && (
+        <RightSidebar
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          route={route}
+          wrongCount={homeStats.wrongCount}
+          favCount={homeStats.favCount}
+          onNavClick={navigate}
+          onOpenImport={library.openImportModal}
+          apiConfig={mobileApiConfig}
+          onOpenApiSettings={() => setMobileApiModalOpen(true)}
+        />
+      )}
+      {isMobile && (
+        <ApiSettingsModal
+          open={mobileApiModalOpen}
+          onClose={() => setMobileApiModalOpen(false)}
+          onSaved={setMobileApiConfig}
+        />
+      )}
       <QuizImportPortal />
       {searchOpen && (
         <SpotlightSearchModal

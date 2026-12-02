@@ -3,7 +3,12 @@ import path from 'node:path';
 import { expect, test } from './helpers/fixtures';
 import { assertFullLayoutAudit } from './helpers/audit';
 import { installAuthGateway } from './helpers/authGateway';
-import { gotoRoute, statCard } from './helpers/selectors';
+import {
+  closeMobileSidebar,
+  ensureMobileAccountControlsVisible,
+  gotoRoute,
+  statCard,
+} from './helpers/selectors';
 import { BUILTIN_AI_BANK_ID, BUILTIN_GUIDE_BANK_ID } from './helpers/fixtureBank';
 import type { BankData } from './helpers/storage';
 
@@ -116,11 +121,13 @@ test.describe('Duplicate bank-switcher deduplication & legacy merge', () => {
     }));
 
     await gotoRoute(page, 'quiz');
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-account-input').fill(email);
     await page.getByTestId('auth-password-input').fill('pass123456');
     await page.getByTestId('auth-submit-btn').click();
     await expect(page.getByTestId('auth-modal')).toBeHidden();
+    await closeMobileSidebar(page);
 
     // Auto-cleanup deletes the redundant clone from cloud, leaving 2 custom banks: 335 + 1
     await expect.poll(() => gateway.getCloudBanks(email).length).toBe(2);
@@ -199,11 +206,13 @@ test.describe('Duplicate bank-switcher deduplication & legacy merge', () => {
     });
 
     await gotoRoute(page, 'quiz');
+    await ensureMobileAccountControlsVisible(page);
     await page.getByTestId('auth-open-btn').click();
     await page.getByTestId('auth-account-input').fill(email);
     await page.getByTestId('auth-password-input').fill('pass123456');
     await page.getByTestId('auth-submit-btn').click();
     await expect(page.getByTestId('auth-modal')).toBeHidden();
+    await closeMobileSidebar(page);
 
     const switcher = page.getByTestId('bank-switcher');
     await expect.poll(async () => {
