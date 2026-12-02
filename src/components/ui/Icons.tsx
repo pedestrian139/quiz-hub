@@ -18,6 +18,7 @@ export type IconName =
   | 'panelLeft'
   | 'panelRight'
   | 'menu'
+  | 'user'
   | 'moreHorizontal'
   | 'settings'
   | 'alertTriangle'
@@ -50,6 +51,7 @@ export type IconName =
   | 'chevronDown';
 
 const PATHS: Record<IconName, ReactNode> = {
+  user: <><circle cx="12" cy="8" r="3.25" /><path d="M5 20v-1.25a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5V20" /></>,
   home: (
     <>
       <path d="M3 10.5 12 3l9 7.5" />

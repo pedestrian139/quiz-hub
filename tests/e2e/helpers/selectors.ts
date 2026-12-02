@@ -37,32 +37,20 @@ export function isMobileViewport(page: Page): boolean {
 }
 
 export async function openMobileSidebar(page: Page): Promise<void> {
-  if (!isMobileViewport(page)) return;
-  const sidebar = page.getByTestId('right-sidebar');
-  if (await sidebar.isVisible().catch(() => false)) return;
   const toggle = page.getByTestId('right-sidebar-toggle');
-  await expect(toggle).toBeVisible();
-  await toggle.click();
-  await expect(sidebar).toBeVisible();
-  await expect(page.locator('.right-sidebar-layer')).toHaveClass(/is-open/);
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await expect(page.getByRole('dialog', { name: '个人与工具菜单' })).toBeVisible();
 }
 
 export async function closeMobileSidebar(page: Page): Promise<void> {
-  if (!isMobileViewport(page)) return;
-  const sidebar = page.getByTestId('right-sidebar');
-  if (!(await sidebar.isVisible().catch(() => false))) return;
-  const closeBtn = page.getByTestId('right-sidebar-close');
-  if (await closeBtn.isVisible().catch(() => false)) {
-    await closeBtn.click();
-  }
-  await expect(sidebar).toHaveCount(0);
+  const toggle = page.getByTestId('right-sidebar-toggle');
+  if (await toggle.getAttribute('aria-expanded') === 'true') await page.getByTestId('right-sidebar-close').click();
+  await expect(page.getByTestId('right-sidebar')).toHaveCount(0);
 }
 
 export function navLink(page: Page, key: NavTarget): Locator {
-  return page
-    .getByTestId(`nav-${key}`)
-    .or(page.getByRole('navigation').getByRole('link', { name: NAV_LABELS[key] }))
-    .first();
+  return page.getByTestId('nav-' + key)
+    .or(page.getByRole('navigation').getByRole('link', { name: NAV_LABELS[key] })).first();
 }
 
 export async function clickNav(page: Page, key: NavTarget): Promise<void> {
@@ -70,52 +58,46 @@ export async function clickNav(page: Page, key: NavTarget): Promise<void> {
     await openMobileSidebar(page);
     await navLink(page, key).click();
     await expect(page.getByTestId('right-sidebar')).toHaveCount(0);
-    return;
+  } else if (key === 'wrong' || key === 'fav') {
+    if (!await page.getByTestId('stat-' + key).isVisible()) await navLink(page, 'quiz').click();
+    await page.getByTestId('stat-' + key).click();
+  } else {
+    await navLink(page, key).click();
   }
-  await navLink(page, key).click();
 }
 
-export async function switchThemeMode(
-  page: Page,
-  mode: 'system' | 'light' | 'dark',
-  options?: { keepSidebarOpen?: boolean },
-): Promise<void> {
-  if (isMobileViewport(page)) {
-    await openMobileSidebar(page);
-    await page.getByTestId(`theme-option-${mode}`).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme-mode', mode);
-    if (!options?.keepSidebarOpen) {
-      await closeMobileSidebar(page);
-    }
-    return;
-  }
-  await page.getByTestId(`theme-option-${mode}`).click();
+export async function switchThemeMode(page: Page, mode: 'system' | 'light' | 'dark', options?: { keepSidebarOpen?: boolean }): Promise<void> {
+  await openMobileSidebar(page);
+  await page.getByTestId('theme-option-' + mode).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme-mode', mode);
+  if (!options?.keepSidebarOpen) await closeMobileSidebar(page);
 }
 
 export async function openApiSettingsModal(page: Page): Promise<void> {
-  if (isMobileViewport(page)) {
-    await openMobileSidebar(page);
-  }
+  await openMobileSidebar(page);
   await page.getByTestId('btn-api-settings').click();
 }
 
-export async function expectApiConfiguredState(
-  page: Page,
-  expected: 'true' | 'false',
-): Promise<void> {
-  if (isMobileViewport(page)) {
-    await openMobileSidebar(page);
-    await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', expected);
-    await closeMobileSidebar(page);
-    return;
-  }
+export async function expectApiConfiguredState(page: Page, expected: 'true' | 'false'): Promise<void> {
+  await openMobileSidebar(page);
   await expect(page.getByTestId('btn-api-settings')).toHaveAttribute('data-configured', expected);
+  await closeMobileSidebar(page);
 }
 
 export async function ensureMobileAccountControlsVisible(page: Page): Promise<void> {
-  if (isMobileViewport(page)) {
-    await openMobileSidebar(page);
-  }
+  await openMobileSidebar(page);
+}
+
+export async function openQuizImportWorkbench(page: Page): Promise<void> {
+  await openMobileSidebar(page);
+  await page.getByTestId('sidebar-open-import').click();
+  await expect(page.getByTestId('quiz-import-dialog')).toBeVisible();
+}
+
+export async function selectWorkbenchOption(control: Locator, value: string): Promise<void> {
+  const token = await control.getAttribute('data-testid');
+  await control.click();
+  await control.page().getByTestId(token + '-option-' + value).click();
 }
 
 // Portal Hub (#/)
@@ -207,25 +189,25 @@ export function filterOrder(page: Page): Locator {
 
 export function btnOpenWrong(page: Page): Locator {
   return page
-    .getByTestId('btn-open-wrong')
+    .getByTestId('stat-wrong')
     .or(page.getByRole('button', { name: /错题本/ }))
     .first();
 }
 
 export function btnOpenFav(page: Page): Locator {
   return page
-    .getByTestId('btn-open-fav')
+    .getByTestId('stat-fav')
     .or(page.getByRole('button', { name: /收藏夹/ }))
     .first();
 }
 
 export async function resetProgress(page: Page): Promise<void> {
-  await page.getByTestId('progress-menu-trigger').click();
+  await openMobileSidebar(page);
   await page.getByTestId('btn-reset-store').click();
 }
 
 export async function exportProgress(page: Page): Promise<void> {
-  await page.getByTestId('progress-menu-trigger').click();
+  await openMobileSidebar(page);
   await page.getByTestId('btn-export-json').click();
 }
 
@@ -691,6 +673,7 @@ export async function ensureAnswerSheetOpen(page: Page): Promise<void> {
 
 export async function selectOnlyChapters(page: Page, keepChapters: number[]): Promise<void> {
   const keepSet = new Set(keepChapters);
+  await page.getByTestId('chapter-filter-trigger').click();
   // First click "all" (idempotent) so target chapters are guaranteed active before turning off others
   await chapterChip(page, 'all').click();
   await expect(chapterChip(page, 'all')).toHaveAttribute('aria-pressed', 'true');
@@ -714,6 +697,7 @@ export async function selectOnlyChapters(page: Page, keepChapters: number[]): Pr
   for (const ch of keepChapters) {
     await expect(chapterChip(page, ch)).toHaveAttribute('aria-pressed', 'true');
   }
+  await page.keyboard.press('Escape');
 }
 
 export async function selectQuizFilters(
@@ -726,19 +710,21 @@ export async function selectQuizFilters(
   },
 ): Promise<void> {
   if (opts?.chapters === 'all') {
+    await page.getByTestId('chapter-filter-trigger').click();
     await chapterChip(page, 'all').click();
+    await page.keyboard.press('Escape');
   } else if (opts?.chapters) {
     await selectOnlyChapters(page, opts.chapters);
   }
 
   if (opts?.origin !== undefined) {
-    await filterOrigin(page).selectOption(opts.origin);
+    await selectWorkbenchOption(filterOrigin(page), opts.origin);
   }
   if (opts?.count !== undefined) {
-    await filterCount(page).selectOption(String(opts.count));
+    await selectWorkbenchOption(filterCount(page), String(opts.count));
   }
   if (opts?.order !== undefined) {
-    await filterOrder(page).selectOption(opts.order);
+    await selectWorkbenchOption(filterOrder(page), opts.order);
   }
 }
 

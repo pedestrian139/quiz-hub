@@ -252,65 +252,40 @@ describe('useTheme & ThemeProvider', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
   });
 
-  it('renders TopNav 3-state switcher and updates aria-pressed, storage, and html data-theme', () => {
+  it('renders three desktop destinations and toggles the resolved theme without mounting a second theme group', () => {
     installMatchMediaMock(false);
     root = createRoot(container);
-    act(() => {
-      root!.render(
-        <ThemeProvider>
-          <TopNav route="hub" wrongCount={0} favCount={0} onNavClick={() => {}} onBack={() => {}} searchOpen={false} onOpenSearch={() => {}} />
-        </ThemeProvider>,
-      );
-    });
-
-    const group = container.querySelector('[data-testid="theme-toggle"]');
-    const btnSystem = container.querySelector<HTMLButtonElement>('[data-testid="theme-option-system"]');
-    const btnLight = container.querySelector<HTMLButtonElement>('[data-testid="theme-option-light"]');
-    const btnDark = container.querySelector<HTMLButtonElement>('[data-testid="theme-option-dark"]');
-
-    expect(group).not.toBeNull();
-    expect(btnSystem?.getAttribute('aria-pressed')).toBe('true');
-    expect(btnLight?.getAttribute('aria-pressed')).toBe('false');
-    expect(btnDark?.getAttribute('aria-pressed')).toBe('false');
-
-    act(() => {
-      btnDark?.click();
-    });
-    expect(btnDark?.getAttribute('aria-pressed')).toBe('true');
-    expect(btnSystem?.getAttribute('aria-pressed')).toBe('false');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    act(() => root!.render(
+      <ThemeProvider>
+        <TopNav route="hub" onNavClick={() => {}} onBack={() => {}} searchOpen={false} onOpenSearch={() => {}} />
+      </ThemeProvider>,
+    ));
+    expect([...container.querySelectorAll("header nav a")].map((link) => link.textContent)).toEqual(["复习中心", "刷题", "知识点手册"]);
+    expect(container.querySelector('[data-testid="theme-toggle"]')).toBeNull();
+    const toggle = container.querySelector<HTMLButtonElement>('[data-testid="quick-theme-toggle"]')!;
+    act(() => toggle.click());
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
-
-    act(() => {
-      btnLight?.click();
-    });
-    expect(btnLight?.getAttribute('aria-pressed')).toBe('true');
-    expect(btnDark?.getAttribute('aria-pressed')).toBe('false');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('light');
+    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark');
+    act(() => toggle.click());
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
-
-    act(() => {
-      btnSystem?.click();
-    });
-    expect(btnSystem?.getAttribute('aria-pressed')).toBe('true');
-    expect(localStorage.getItem(THEME_STORAGE_KEY)).toBe('system');
   });
 
-  it('renders the back button only off the hub and calls the supplied action', () => {
+  it('hides Back on all three roots and shows it on secondary views', () => {
     installMatchMediaMock(false);
     const onBack = vi.fn();
     root = createRoot(container);
-    const renderNav = (route: 'hub' | 'notes') => {
+    const renderNav = (route: 'hub' | 'quiz' | 'notes' | 'wrong') => {
       act(() => root!.render(
         <ThemeProvider>
           <TopNav route={route} wrongCount={0} favCount={0} onNavClick={() => {}} onBack={onBack} searchOpen={false} onOpenSearch={() => {}} />
         </ThemeProvider>,
       ));
     };
-    renderNav('hub');
-    expect(container.querySelector('[data-testid="topnav-back-btn"]')).toBeNull();
-
-    renderNav('notes');
+    for (const route of ['hub', 'quiz', 'notes'] as const) {
+      renderNav(route);
+      expect(container.querySelector('[data-testid="topnav-back-btn"]')).toBeNull();
+    }
+    renderNav('wrong');
     const back = container.querySelector<HTMLButtonElement>('[data-testid="topnav-back-btn"]');
     expect(back?.getAttribute('aria-label')).toBe('返回上一页');
     act(() => back!.click());
@@ -505,7 +480,7 @@ describe('useTheme & ThemeProvider', () => {
     };
     root = createRoot(container);
 
-    const renderShell = (sidebarOpen: boolean, route: 'hub' | 'notes' = 'hub') => {
+    const renderShell = (sidebarOpen: boolean, route: 'hub' | 'wrong' = 'hub') => {
       act(() => {
         root!.render(
           <ThemeProvider>
@@ -523,6 +498,7 @@ describe('useTheme & ThemeProvider', () => {
                 onOpenSidebar={onOpenSidebar}
               />
               <RightSidebar
+                isMobile
                 open={sidebarOpen}
                 onClose={onClose}
                 route={route}
@@ -539,22 +515,22 @@ describe('useTheme & ThemeProvider', () => {
       });
     };
 
-    renderShell(false, 'notes');
+    renderShell(false, 'wrong');
     // Mobile secondary route keeps back button visible and hides desktop nav & theme toggle
     expect(container.querySelector('[data-testid="topnav-back-btn"]')).not.toBeNull();
-    expect(container.querySelector('.site-header .brand')).toBeNull();
+    expect(container.querySelector('.topnav-shell__brand')).toBeNull();
     expect(container.querySelector('[data-testid="global-search-trigger"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="right-sidebar-toggle"]')).not.toBeNull();
-    expect(container.querySelectorAll('[data-testid="theme-toggle"]')).toHaveLength(0);
-    expect(container.querySelectorAll('[data-testid="nav-quiz"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-testid="theme-toggle"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-testid="nav-quiz"]')).toHaveLength(0);
 
     // Open mobile sidebar -> exactly one theme-toggle and nav-quiz mounted
-    renderShell(true, 'notes');
-    expect(container.querySelectorAll('[data-testid="theme-toggle"]')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-testid="nav-quiz"]')).toHaveLength(1);
+    renderShell(true, 'wrong');
+    expect(document.querySelectorAll('[data-testid="theme-toggle"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-testid="nav-quiz"]')).toHaveLength(1);
 
     // Switching theme inside RightSidebar does not close the sidebar
-    const darkOption = container.querySelector<HTMLButtonElement>('[data-testid="theme-option-dark"]');
+    const darkOption = document.querySelector<HTMLButtonElement>('[data-testid="theme-option-dark"]');
     expect(darkOption).not.toBeNull();
     act(() => {
       darkOption!.click();
@@ -563,7 +539,7 @@ describe('useTheme & ThemeProvider', () => {
     expect(onClose).not.toHaveBeenCalled();
 
     // Clicking nav item calls onNavClick and closes the sidebar
-    const quizLink = container.querySelector<HTMLAnchorElement>('[data-testid="nav-quiz"]');
+    const quizLink = document.querySelector<HTMLAnchorElement>('[data-testid="nav-quiz"]');
     act(() => {
       quizLink!.click();
     });

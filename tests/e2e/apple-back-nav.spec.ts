@@ -16,27 +16,25 @@ import { makeEmptyStore, makeSeededStore } from './helpers/storage';
 
 test('backs out of wrong-book practice one page at a time and clears history when visiting the hub', async ({ page }) => {
   const question = FIXTURE_BANK.questions[0]!;
-  await seedFixtureBank(page, FIXTURE_BANK, makeSeededStore({ wrongIds: [question.id] }, FIXTURE_BANK));
+  await seedFixtureBank(page, FIXTURE_BANK, makeSeededStore({ wrongIds: [question.id] }, FIXTURE_BANK), { targetHashRoute: '#/quiz' });
   const back = page.getByTestId('topnav-back-btn');
   await expect(back).toHaveCount(0);
   await clickNav(page, 'wrong');
   await expect(back).toHaveAccessibleName('返回上一页');
-  await clickNav(page, 'wrong');
   await page.getByTestId('list-redo-all').click();
   await expect(quizProgressText(page)).toContainText('1 / 1');
   await back.click();
   await expect(page).toHaveURL(/#\/wrong$/);
   await expect(page.getByTestId('list-item')).toHaveCount(1);
   await back.click();
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(page).toHaveURL(/#\/quiz$/);
   await expect(back).toHaveCount(0);
 
   await clickNav(page, 'wrong');
   await clickNav(page, 'notes');
   await clickNav(page, 'hub');
   await clickNav(page, 'quiz');
-  await back.click();
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(back).toHaveCount(0);
 });
 
 test('restores the underlying page after Spotlight practice and distinguishes same-route quiz views', async ({ page }) => {
@@ -69,13 +67,12 @@ test('restores the underlying page after Spotlight practice and distinguishes sa
   await back.click();
   await expect(page).toHaveURL(/#\/quiz$/);
   await expect(modeCard(page, 'choice')).toBeVisible();
-  await back.click();
-  await expect(page).toHaveURL(/#\/$/);
+  await expect(back).toHaveCount(0);
 });
 
 test('safely returns home after refreshing a secondary page', async ({ page }) => {
   await page.goto('about:blank');
-  await gotoRoute(page, '#/notes');
+  await gotoRoute(page, '#/wrong');
   const origin = new URL(page.url()).origin;
   await page.reload();
   await page.getByTestId('topnav-back-btn').click();
@@ -89,9 +86,9 @@ test('aligns all secondary header controls in one row in light and dark modes', 
   await gotoRoute(page, '#/');
   for (const theme of ['light', 'dark'] as const) {
     await switchThemeMode(page, theme);
-    await clickNav(page, 'notes');
+    await clickNav(page, 'wrong');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    const layout = await page.locator('.site-header__inner').evaluate((header) => {
+    const layout = await page.locator('.topnav-shell__inner').evaluate((header) => {
       const controls = [...header.querySelectorAll('button, .site-nav__link')];
       const boxes = controls.map((el) => el.getBoundingClientRect());
       const centers = boxes.map((box) => box.top + box.height / 2);
@@ -102,12 +99,12 @@ test('aligns all secondary header controls in one row in light and dark modes', 
     });
     expect(layout).toEqual({ aligned: true, contained: true });
     if (testInfo.project.name === 'mobile') {
-      await expect(page.locator('.site-header .brand')).toHaveCount(0);
+      await expect(page.locator('.topnav-shell__brand')).toHaveCount(0);
       await openMobileSidebar(page);
       await expect(page.getByTestId('right-sidebar')).toBeVisible();
       await closeMobileSidebar(page);
     } else {
-      await expect(page.locator('.site-header .brand')).toBeVisible();
+      await expect(page.locator('.topnav-shell__brand')).toBeVisible();
     }
     await assertFullLayoutAudit(page);
     await back.click();

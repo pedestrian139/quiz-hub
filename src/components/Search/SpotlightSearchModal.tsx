@@ -3,6 +3,8 @@ import { createQuestionSearchIndex, type HighlightRange } from '../../core/fuzzy
 import { TYPE_NAME } from '../../data/catalog';
 import type { ChapterMeta, Question } from '../../types/quiz';
 import { Icon } from '../ui/Icons';
+import { useIsPresent } from 'motion/react';
+import { FluidModalSurface } from '../motion';
 import './SpotlightSearchModal.css';
 
 interface SpotlightSearchModalProps {
@@ -26,6 +28,7 @@ function HighlightedStem({ stem, ranges }: { stem: string; ranges: readonly High
 }
 
 export function SpotlightSearchModal({ questions, chapterById, bankName, onClose, onStart }: SpotlightSearchModalProps) {
+  const present = useIsPresent();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
@@ -64,13 +67,15 @@ export function SpotlightSearchModal({ questions, chapterById, bankName, onClose
       ref={dialogRef}
       id="spotlight-search"
       className="spotlight"
+      inert={!present}
+      data-fluid-exiting={!present || undefined}
       role="dialog"
       aria-labelledby="spotlight-title"
       aria-modal="true"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
-      <div className="spotlight__panel">
+      <FluidModalSurface className="spotlight__panel">
         <h2 id="spotlight-title" className="spotlight__visually-hidden">搜索题目</h2>
         <div className="spotlight__search">
           <Icon name="search" size={22} />
@@ -144,7 +149,7 @@ export function SpotlightSearchModal({ questions, chapterById, bankName, onClose
             </button>
           </div>
         )}
-      </div>
+      </FluidModalSurface>
     </dialog>
   );
 }

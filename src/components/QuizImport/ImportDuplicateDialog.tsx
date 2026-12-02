@@ -1,3 +1,5 @@
+import { useIsPresent } from 'motion/react';
+import { FluidModalSurface } from '../motion';
 import { useEffect, useId, useRef } from 'react';
 import { normalizeBankName, type DuplicateBankMatch } from '../../core/bankDedup';
 import type { BankRecord } from '../../utils/quizImportTypes';
@@ -65,6 +67,7 @@ export function ImportDuplicateDialog({
   const primaryBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const isExactContent = match.matchType === 'exact_content' || match.matchType === 'same_id';
+  const present = useIsPresent();
   const matchedName = match.existingBank.name;
   const matchedCount = match.existingBank.data.questions.length;
 
@@ -73,6 +76,7 @@ export function ImportDuplicateDialog({
   }, [match]);
 
   useEffect(() => {
+    if (!present) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -83,18 +87,20 @@ export function ImportDuplicateDialog({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [busy, onCancel]);
+  }, [busy, onCancel, present]);
 
   return (
     <div
       className="qi-dedup-backdrop"
+      inert={!present}
+      data-fluid-exiting={!present || undefined}
       onClick={(event) => {
         if (event.target === event.currentTarget && !busy) {
           onCancel();
         }
       }}
     >
-      <div
+      <FluidModalSurface
         data-testid="import-duplicate-dialog"
         data-match-type={match.matchType}
         role="alertdialog"
@@ -230,7 +236,7 @@ export function ImportDuplicateDialog({
             </>
           )}
         </div>
-      </div>
+      </FluidModalSurface>
     </div>
   );
 }

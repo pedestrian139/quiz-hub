@@ -95,7 +95,7 @@ test.describe('QuizSession Shortcuts, Apple HIG Polish & Mobile Thumb Bar', () =
 
     // Switch to dark theme and test Multi two-stage Enter
     await page.getByTestId('quiz-exit').click();
-    await page.getByTestId('theme-option-dark').click();
+    await switchThemeMode(page, 'dark');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
     await selectQuizFilters(page, { count: 10 });

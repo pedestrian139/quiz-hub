@@ -1,3 +1,4 @@
+import { openQuizImportWorkbench, selectWorkbenchOption } from './helpers/selectors.ts';
 import { expect, test } from './helpers/fixtures';
 import { assertFullLayoutAudit } from './helpers/audit';
 import { installAuthGateway } from './helpers/authGateway';
@@ -8,7 +9,6 @@ import {
   expectApiConfiguredState,
   filterOrder,
   gotoRoute,
-  isMobileViewport,
   modeCard,
   openApiSettingsModal,
   quizOption,
@@ -103,7 +103,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await page.getByTestId('auth-submit-btn').click();
     await expect(page.getByTestId('auth-modal')).toBeHidden();
     await ensureMobileAccountControlsVisible(page);
-    await expect(page.getByTestId('auth-sync-status')).toHaveText('账号已登录');
+    await expect(page.getByTestId('auth-sync-status')).toHaveText('云端已同步');
 
     await page.reload();
     await ensureMobileAccountControlsVisible(page);
@@ -171,7 +171,12 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
   });
 
   test('enforces 60s resend cooldown across modal reopen, resends after 60s, and shows 5-minute expiry', async ({ page }) => {
-    await page.clock.install({ time: Date.now() });
+    let now = Date.now();
+    await page.clock.setFixedTime(now);
+    async function advanceOtpClock(milliseconds: number) {
+      now += milliseconds;
+      await page.clock.setFixedTime(now);
+    }
     await installAuthGateway(page);
     await gotoRoute(page, 'hub');
 
@@ -190,11 +195,8 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     const initialText = await sendBtn.innerText();
     const initialSeconds = Number.parseInt(initialText, 10);
 
-    await page.clock.fastForward(3_000);
-    await expect(sendBtn).toHaveText(/^\d+秒后再次发送$/);
-    const tickedText = await sendBtn.innerText();
-    const tickedSeconds = Number.parseInt(tickedText, 10);
-    expect(tickedSeconds).toBeLessThanOrEqual(initialSeconds - 2);
+    await advanceOtpClock(3_000);
+    await expect.poll(async () => Number.parseInt(await sendBtn.innerText(), 10)).toBeLessThanOrEqual(initialSeconds - 2);
 
     // Reopen modal in OTP login for the same email: 60s cooldown persists and cannot be bypassed
     await page.getByTestId('auth-modal-close').click();
@@ -206,7 +208,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await expect(page.getByTestId('auth-otp-expiry')).toContainText('5 分钟内有效');
 
     // Fast-forward remaining 58s: resend button becomes active as "重发验证码"
-    await page.clock.fastForward(58_000);
+    await advanceOtpClock(58_000);
     await expect(sendBtn).toBeEnabled();
     await expect(sendBtn).toHaveText('重发验证码');
 
@@ -227,7 +229,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await expect(sendBtn).toBeDisabled();
     await expect(sendBtn).toHaveText(/^(58|59|60)秒后再次发送$/);
 
-    await page.clock.fastForward(61_000);
+    await advanceOtpClock(61_000);
     await expect(sendBtn).toBeEnabled();
     await expect(sendBtn).toHaveText('重发验证码');
     await sendBtn.click();
@@ -258,7 +260,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await expect(sendBtn).toBeDisabled();
     await expect(sendBtn).toHaveText(/^(58|59|60)秒后再次发送$/);
 
-    await page.clock.fastForward(301_000);
+    await advanceOtpClock(301_000);
     await expect(page.getByTestId('auth-otp-expiry')).toContainText('验证码已过期');
     await expect(sendBtn).toBeEnabled();
     await expect(sendBtn).toHaveText('重发验证码');
@@ -452,7 +454,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await expect(page.getByTestId('auth-modal')).toBeHidden();
 
     // Create a custom bank -> immediately synced to cloud
-    await page.getByTestId('btn-open-quiz-import').click();
+    await openQuizImportWorkbench(page);
     await page.getByTestId('qi-tab-banks').click();
     await page.getByTestId('btn-new-bank').click();
     await page.getByTestId('new-bank-name').fill('云端同步专练');
@@ -463,8 +465,8 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await page.getByTestId('btn-close-quiz-import').click();
 
     // Star a built-in question -> debounced sync to cloud
-    await page.getByTestId('bank-switcher').selectOption(BUILTIN_GUIDE_BANK_ID);
-    await filterOrder(page).selectOption('seq');
+    await selectWorkbenchOption(page.getByTestId('bank-switcher'), BUILTIN_GUIDE_BANK_ID);
+    await selectWorkbenchOption(filterOrder(page), 'seq');
     await modeCard(page, 'choice').click();
     await quizOption(page, 0).click();
     const star = page.getByTestId('btn-star');
@@ -494,7 +496,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
 
     await page.reload();
     await expect(statCard(page, 'fav')).toContainText('1');
-    await page.getByTestId('btn-open-quiz-import').click();
+    await openQuizImportWorkbench(page);
     await page.getByTestId('qi-tab-banks').click();
     await expect(page.getByTestId(`bank-card-${createdBankId}`)).toBeVisible();
     await page.getByTestId('btn-close-quiz-import').click();
@@ -527,7 +529,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await expect(statCard(page, 'fav')).toContainText('3');
 
     // Delete custom bank and confirm deletion persists after reload
-    await page.getByTestId('btn-open-quiz-import').click();
+    await openQuizImportWorkbench(page);
     await page.getByTestId('qi-tab-banks').click();
     page.once('dialog', (dialog) => dialog.accept());
     await page.getByTestId(`btn-delete-bank-${createdBankId}`).click();
@@ -585,10 +587,7 @@ test.describe('Tier 6: Auth UI with the Supabase client (Email + OTP)', () => {
     await expect(quizProgressText(page)).toContainText('1 /');
     await page.keyboard.press('Escape');
     await expect(modal).toBeHidden();
-    const expectedTrigger = isMobileViewport(page)
-      ? page.getByTestId('right-sidebar-toggle')
-      : page.getByTestId('auth-open-btn');
-    await expect(expectedTrigger).toBeFocused();
+    await expect(page.getByTestId('right-sidebar-toggle')).toBeFocused();
   });
 
   test('passes Light/Dark layout audit and mobile input sizing for AuthModal', async ({ page }) => {

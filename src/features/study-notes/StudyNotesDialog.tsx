@@ -1,3 +1,5 @@
+import { motion, useIsPresent } from 'motion/react';
+import { FluidModalSurface, SPRING_SMOOTH, EASE_EXIT } from '../../components/motion';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -25,13 +27,14 @@ export function StudyNotesDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const present = useIsPresent();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
+    if (!dialog || !present) return;
 
     const previousFocus = document.activeElement;
     const focusable = () =>
@@ -72,17 +75,21 @@ export function StudyNotesDialog({
         previousFocus.focus({ preventScroll: true });
       }
     };
-  }, []);
+  }, [present]);
 
+  const Surface = variant === "drawer" ? motion.div : FluidModalSurface;
   const content = (
     <div
       className="study-dialog-backdrop"
+      inert={!present}
+      data-fluid-exiting={!present || undefined}
       data-drawer={variant === 'drawer' ? 'true' : undefined}
       onClick={(event) => {
         if (event.target === event.currentTarget) onCloseRef.current();
       }}
     >
-      <div
+      <Surface
+        {...(variant === "drawer" ? { initial: { x: "-100%" }, animate: { x: 0, transition: SPRING_SMOOTH }, exit: { x: "-100%", transition: EASE_EXIT } } : {})}
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
@@ -91,7 +98,7 @@ export function StudyNotesDialog({
         className={className}
       >
         {children}
-      </div>
+      </Surface>
     </div>
   );
 

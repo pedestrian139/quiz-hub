@@ -3,7 +3,7 @@ import { expect, test } from './helpers/fixtures';
 import { assertFullLayoutAudit } from './helpers/audit';
 import {
   btnConfirmImportSticky,
-  btnOpenQuizImport,
+  openQuizImportWorkbench,
   draftEdit,
   gotoRoute,
   importPasteTextarea,
@@ -36,7 +36,7 @@ async function parseAndSetName(
   targetName: string,
 ): Promise<void> {
   if (!(await quizImportDialog(page).isVisible())) {
-    await btnOpenQuizImport(page).click();
+    await openQuizImportWorkbench(page);
     await expect(quizImportDialog(page)).toBeVisible();
   }
   await importTab(page, 'paste').click();
@@ -52,12 +52,12 @@ async function parseAndSetName(
 }
 
 async function readBankSwitcherOptions(page: Page) {
-  return page.getByTestId('bank-switcher').evaluate((el) =>
-    Array.from((el as HTMLSelectElement).options).map((opt) => ({
-      value: opt.value,
-      label: opt.textContent?.trim() ?? '',
-    })),
+  await page.getByTestId('bank-switcher').click();
+  const items = await page.getByRole('listbox', { name: '当前题库' }).getByRole('option').evaluateAll((options) =>
+    options.map((option) => ({ value: option.getAttribute('data-value') ?? '', label: option.textContent?.trim() ?? '' })),
   );
+  await page.keyboard.press('Escape');
+  return items;
 }
 
 test.describe('ImportWorkbench duplicate-bank detection & Apple HIG dialog', () => {
@@ -101,7 +101,7 @@ test.describe('ImportWorkbench duplicate-bank detection & Apple HIG dialog', () 
 
     options = await readBankSwitcherOptions(page);
     expect(options.filter((o) => o.label.includes('OS复习库'))).toHaveLength(1);
-    await expect(page.getByTestId('bank-switcher')).toHaveValue(originalOsId);
+    await expect(page.getByTestId('bank-switcher')).toHaveAttribute('value', originalOsId);
 
     // 3. Re-import exact content after editing explanation & test dark mode on desktop + "更新已有题库内容"
     await parseAndSetName(page, OS_QUESTIONS_V1, 'OS校准版');
@@ -116,7 +116,7 @@ test.describe('ImportWorkbench duplicate-bank detection & Apple HIG dialog', () 
       });
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
       const darkSurface = await exactDialog.evaluate((el) => window.getComputedStyle(el).backgroundColor);
-      expect(darkSurface).toBe('rgb(44, 44, 46)');
+      expect(darkSurface).toBe('rgb(31, 31, 34)');
       await assertFullLayoutAudit(page);
       await page.evaluate(() => {
         document.documentElement.setAttribute('data-theme', 'light');

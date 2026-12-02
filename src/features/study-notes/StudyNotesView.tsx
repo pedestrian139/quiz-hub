@@ -1,3 +1,5 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { SPRING_SMOOTH } from '../../components/motion';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RichContent } from '../../components/RichContent';
 import { Icon } from '../../components/ui/Icons';
@@ -121,6 +123,7 @@ function BankStudyNotes({
           </div>
         </section>
       )}
+      <AnimatePresence>
       {importTab && (
         <StudyNotesImport
           bank={bank}
@@ -135,6 +138,7 @@ function BankStudyNotes({
           }}
         />
       )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -368,9 +372,9 @@ function StudyNotesReader({
         </label>
       </header>
 
-      <div className="study-reader__layout" data-open={!isMobile && sideOpen}>
+      <div data-fluid-layout className="study-reader__layout" data-open={!isMobile && sideOpen}>
         {!isMobile && (
-          <aside
+          <motion.aside layout initial={false} transition={SPRING_SMOOTH}
             className="study-reader__sidebar"
             id={`${id}-outline`}
             data-testid="notes-toc"
@@ -381,10 +385,10 @@ function StudyNotesReader({
               <h2>手册目录</h2>
               <Outline sections={filtered} current={current} onJump={jump} />
             </div>
-          </aside>
+          </motion.aside>
         )}
 
-        <article className="study-reader__content" data-testid="study-notes-content">
+        <motion.article layout initial={false} transition={SPRING_SMOOTH} className="study-reader__content" data-testid="study-notes-content">
           {!hasTitle && <h1 className="study-section__title">{note.title}</h1>}
           {filtered.length === 0 && (
             <p className="study-reader__no-results" role="status">
@@ -429,9 +433,10 @@ function StudyNotesReader({
               </section>
             );
           })}
-        </article>
+        </motion.article>
       </div>
 
+      <AnimatePresence>
       {isMobile && sideOpen && (
         <StudyNotesDialog
           className="study-drawer"
@@ -455,6 +460,7 @@ function StudyNotesReader({
           </div>
         </StudyNotesDialog>
       )}
+      </AnimatePresence>
     </section>
   );
 }

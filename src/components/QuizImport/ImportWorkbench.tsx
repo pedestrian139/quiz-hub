@@ -1,3 +1,5 @@
+import { AnimatePresence, motion } from 'motion/react';
+import { FluidSegment, FluidSegmented, SPRING_SMOOTH } from '../motion';
 import {
   useEffect,
   useMemo,
@@ -1148,7 +1150,11 @@ export function ImportWorkbench({
       )}
 
       {/* Left Pane / Sidebar: Source Input, Target Bank & AI Wash Config */}
-      <div
+      <motion.div
+        layout={isReviewMode && !isMobileViewport}
+        initial={false}
+        animate={isReviewMode && isMobileViewport ? { x: sidebarOpen ? "0%" : "-100%" } : undefined}
+        transition={SPRING_SMOOTH}
         data-testid="workbench-sidebar"
         data-open={isReviewMode ? (sidebarOpen ? 'true' : 'false') : 'true'}
         aria-hidden={Boolean(pendingDuplicate) || (isReviewMode && !sidebarOpen) ? true : undefined}
@@ -1177,22 +1183,28 @@ export function ImportWorkbench({
         <div className="qi-card qi-config-card">
           <div className="qi-toolbar">
             <div className="qi-btn-group">
+              <FluidSegmented id="quiz-import-input-mode">
               <button
                 type="button"
                 data-testid="import-tab-file"
-                className={`qi-btn${inputMode === 'file' ? ' qi-btn--primary' : ''}`}
+                aria-pressed={inputMode === 'file'}
+                className="qi-btn fluid-segment-host"
                 onClick={() => setInputMode('file')}
               >
+                {inputMode === 'file' && <FluidSegment layoutId="quiz-import-input-pill" />}
                 上传文件导入
               </button>
               <button
                 type="button"
                 data-testid="import-tab-paste"
-                className={`qi-btn${inputMode === 'paste' ? ' qi-btn--primary' : ''}`}
+                aria-pressed={inputMode === 'paste'}
+                className="qi-btn fluid-segment-host"
                 onClick={() => setInputMode('paste')}
               >
+                {inputMode === 'paste' && <FluidSegment layoutId="quiz-import-input-pill" />}
                 粘贴文本 / Markdown / JSON
               </button>
+              </FluidSegmented>
             </div>
           </div>
 
@@ -1562,11 +1574,13 @@ export function ImportWorkbench({
             </span>
           </div>
         )}
-      </div>
+      </motion.div>
 
       {/* Right Pane (Review Mode Only): Locked-Height Full-Width Preview + Sticky Footer */}
       {isReviewMode && (
-        <div
+        <motion.div
+          layout={!isMobileViewport}
+          transition={SPRING_SMOOTH}
           className="qi-workbench__preview"
           aria-hidden={Boolean(pendingDuplicate) || (isMobileViewport && sidebarOpen) ? true : undefined}
         >
@@ -2365,9 +2379,10 @@ export function ImportWorkbench({
               </button>
             </div>
           )}
-        </div>
+        </motion.div>
       )}
 
+      <AnimatePresence>
       {pendingDuplicate && (
         <ImportDuplicateDialog
           match={pendingDuplicate.match}
@@ -2389,6 +2404,7 @@ export function ImportWorkbench({
           onRenameAndCreate={() => void handleDedupRenameAndCreate()}
         />
       )}
+      </AnimatePresence>
     </div>
   );
 }

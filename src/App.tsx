@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   ChapterMeta,
   Question,
@@ -25,12 +25,10 @@ import {
 import { TYPE_NAME } from './data/catalog';
 import { useBankLibraryContext } from './utils/BankLibraryContext';
 import { TopNav } from './components/TopNav';
-import { RightSidebar, useIsMobileViewport } from './components/Sidebar';
-import { ApiSettingsModal } from './components/ApiSettings';
-import { SpotlightSearchModal } from './components/Search/SpotlightSearchModal';
+import { useIsMobileViewport } from './components/Sidebar/useIsMobileViewport';
 import { useSpotlightShortcut } from './components/Search/useSpotlightShortcut';
-import { QuizImportPortal } from './components/QuizImport';
-import { UserMenu } from './components/Auth';
+import { AnimatePresence, MotionConfig } from 'motion/react';
+import { ClearProgressModal } from './components/Sidebar/ClearProgressModal';
 import { usePracticeScope } from './hooks/practiceScope';
 import {
   loadApiConfig,
@@ -43,10 +41,8 @@ import { Icon } from './components/Icons';
 import { RichContent } from './components/RichContent';
 import { pageForRoute, useViewHistory } from './hooks/useViewHistory';
 import type { Route } from './router/useHashRoute';
-import { StudyNotesView } from './features/study-notes/StudyNotesView';
 import { HubPage } from './pages/HubPage';
 import { QuizHome, type QuizHomeFilters } from './pages/QuizHome';
-import { QuizSession } from './pages/QuizSession';
 import {
   safeAlert,
   safeConfirm,
@@ -55,6 +51,22 @@ import {
   type SessionConfig,
   type ToastTone,
 } from './pages/quizTypes';
+
+const QuizImportPortal = lazy(() => import('./components/QuizImport/QuizImportPortal').then((module) => ({ default: module.QuizImportPortal })));
+const StudyNotesView = lazy(() => import('./features/study-notes/StudyNotesView').then((module) => ({ default: module.StudyNotesView })));
+
+const QuizSession = lazy(() => import('./pages/QuizSession').then((module) => ({ default: module.QuizSession })));
+const ApiSettingsModal = lazy(() => import('./components/ApiSettings/ApiSettingsModal').then((module) => ({ default: module.ApiSettingsModal })));
+const SpotlightSearchModal = lazy(() => import('./components/Search/SpotlightSearchModal').then((module) => ({ default: module.SpotlightSearchModal })));
+const RightSidebar = lazy(() => import('./components/Sidebar/RightSidebar').then((module) => ({ default: module.RightSidebar })));
+
+function useOverlayMount(open: boolean): boolean {
+  const [mounted, setMounted] = useState(open);
+  useEffect(() => {
+    if (open) setMounted(true);
+  }, [open]);
+  return open || mounted;
+}
 
 /* ---------------- Result View ---------------- */
 
@@ -485,6 +497,10 @@ function QuestionListView({
 }
 
 export default function App() {
+  return <MotionConfig reducedMotion="user"><AppShell /></MotionConfig>;
+}
+
+function AppShell() {
   const library = useBankLibraryContext();
   const practiceScope = usePracticeScope();
   const isMobile = useIsMobileViewport();
@@ -503,8 +519,12 @@ export default function App() {
   const quizView = view.route === 'quiz' ? view.quiz : undefined;
   const [searchOpen, setSearchOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [mobileApiModalOpen, setMobileApiModalOpen] = useState(false);
-  const [mobileApiConfig, setMobileApiConfig] = useState<ApiConfig>(() =>
+  const [clearTarget, setClearTarget] = useState<{ id: string; name: string } | null>(null);
+  const [apiModalOpen, setApiModalOpen] = useState(false);
+  const renderSidebar = useOverlayMount(sidebarOpen);
+  const renderApiModal = useOverlayMount(apiModalOpen);
+  const renderImportPortal = useOverlayMount(library.importModalOpen);
+  const [apiConfig, setApiConfig] = useState<ApiConfig>(() =>
     loadApiConfig(practiceScope),
   );
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
@@ -516,24 +536,19 @@ export default function App() {
   useSpotlightShortcut(searchOpen, openSearch, closeSearch);
 
   useEffect(() => {
-    setMobileApiConfig(loadApiConfig(practiceScope));
-    const unsubscribe = subscribeApiConfig(setMobileApiConfig, practiceScope);
+    setApiConfig(loadApiConfig(practiceScope));
+    const unsubscribe = subscribeApiConfig(setApiConfig, practiceScope);
     return () => unsubscribe();
   }, [practiceScope]);
 
   useEffect(() => {
-    if (!isMobile) {
-      setSidebarOpen(false);
-      setMobileApiModalOpen(false);
-      return undefined;
-    }
     const onOpenApiRequest = () => {
       setSidebarOpen(false);
-      setMobileApiModalOpen(true);
+      setApiModalOpen(true);
     };
     window.addEventListener(OPEN_API_SETTINGS_EVENT, onOpenApiRequest);
     return () => window.removeEventListener(OPEN_API_SETTINGS_EVENT, onOpenApiRequest);
-  }, [isMobile]);
+  }, []);
 
   const sessionSeqRef = useRef(1);
   const toastTimerRef = useRef<number | null>(null);
@@ -739,45 +754,65 @@ export default function App() {
           favCount={homeStats.favCount}
           onNavClick={navigate}
           onBack={handleBack}
+          showBack={route === 'wrong' || route === 'fav' || (quizView !== undefined && quizView.type !== 'home')}
           searchOpen={searchOpen}
           onOpenSearch={openSearch}
           isMobile={isMobile}
           sidebarOpen={sidebarOpen}
           onOpenSidebar={() => setSidebarOpen(true)}
         />
-        {!isMobile && <UserMenu />}
       </div>
-      {isMobile && (
-        <RightSidebar
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          route={route}
-          wrongCount={homeStats.wrongCount}
-          favCount={homeStats.favCount}
-          onNavClick={navigate}
-          onOpenImport={library.openImportModal}
-          apiConfig={mobileApiConfig}
-          onOpenApiSettings={() => setMobileApiModalOpen(true)}
-        />
-      )}
-      {isMobile && (
-        <ApiSettingsModal
-          open={mobileApiModalOpen}
-          onClose={() => setMobileApiModalOpen(false)}
-          onSaved={setMobileApiConfig}
-        />
-      )}
-      <QuizImportPortal />
-      {searchOpen && (
-        <SpotlightSearchModal
-          key={library.activeBankId}
-          questions={questions}
-          chapterById={chapterById}
-          bankName={library.activeBank.name}
-          onClose={closeSearch}
-          onStart={handleStartSearchPractice}
-        />
-      )}
+      <Suspense fallback={null}>
+        {renderSidebar && <RightSidebar
+            open={sidebarOpen}
+            isMobile={isMobile}
+            onClose={() => setSidebarOpen(false)}
+            route={route}
+            wrongCount={homeStats.wrongCount}
+            favCount={homeStats.favCount}
+            onNavClick={navigate}
+            onOpenImport={library.openImportModal}
+            apiConfig={apiConfig}
+            onOpenApiSettings={() => setApiModalOpen(true)}
+            bank={library.ready ? { id: library.activeBankId, name: library.activeBank.name, practiced: homeStats.practicedCount, total: homeStats.totalCount, store: activeStoreApi.store } : undefined}
+            onImportProgress={(bankId, next) => {
+              if (bankId !== library.activeBankId || !activeStoreApi.commit(next)) throw new Error('Progress write failed');
+            }}
+            onClearProgress={(bankId) => setClearTarget({ id: bankId, name: library.activeBank.name })}
+        />}
+      </Suspense>
+      <Suspense fallback={null}>
+        {renderApiModal && <ApiSettingsModal
+            open={apiModalOpen}
+            onClose={() => setApiModalOpen(false)}
+            onSaved={setApiConfig}
+        />}
+      </Suspense>
+      <ClearProgressModal
+        bankName={clearTarget?.id === library.activeBankId ? clearTarget.name : undefined}
+        onCancel={() => setClearTarget(null)}
+        onConfirm={() => {
+          if (clearTarget?.id !== library.activeBankId) return;
+          activeStoreApi.wipe();
+          setClearTarget(null);
+          notify('已清空当前题库记录', 'success');
+        }}
+      />
+      {renderImportPortal && <Suspense fallback={null}><QuizImportPortal hideLauncher /></Suspense>}
+      <Suspense fallback={null}>
+        <AnimatePresence>
+          {searchOpen && (
+            <SpotlightSearchModal
+              key={library.activeBankId}
+              questions={questions}
+              chapterById={chapterById}
+              bankName={library.activeBank.name}
+              onClose={closeSearch}
+              onStart={handleStartSearchPractice}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
 
       {toast && (
         <div
@@ -824,24 +859,26 @@ export default function App() {
         )}
 
         {library.ready && quizView?.type === 'session' && (
-          <QuizSession
-            key={quizView.spec.id}
-            spec={quizView.spec}
-            bankId={library.activeBankId}
-            bankName={library.activeBank.name}
-            chapterById={chapterById}
-            questionsById={questionsById}
-            store={activeStoreApi.store}
-            actions={quizActions}
-            onSaveAiAnalysis={(qId, content, model) =>
-              library.saveQuestionAiAnalysis(library.activeBankId, qId, content, model)
-            }
-            onExit={exitPractice}
-            onFinish={(resultSpec) => {
-              openView({ route: 'quiz', quiz: { type: 'result', spec: resultSpec } }, { replace: true });
-              window.scrollTo(0, 0);
-            }}
-          />
+          <Suspense fallback={<p className="page-wrap" role="status">正在准备练习…</p>}>
+            <QuizSession
+              key={quizView.spec.id}
+              spec={quizView.spec}
+              bankId={library.activeBankId}
+              bankName={library.activeBank.name}
+              chapterById={chapterById}
+              questionsById={questionsById}
+              store={activeStoreApi.store}
+              actions={quizActions}
+              onSaveAiAnalysis={(qId, content, model) =>
+                library.saveQuestionAiAnalysis(library.activeBankId, qId, content, model)
+              }
+              onExit={exitPractice}
+              onFinish={(resultSpec) => {
+                openView({ route: 'quiz', quiz: { type: 'result', spec: resultSpec } }, { replace: true });
+                window.scrollTo(0, 0);
+              }}
+            />
+          </Suspense>
         )}
 
         {library.ready && quizView?.type === 'result' && (
@@ -910,11 +947,13 @@ export default function App() {
         )}
 
         {library.ready && route === 'notes' && (
-          <StudyNotesView
-            bank={library.activeBank}
-            onPracticeChapter={handlePracticeChapter}
-            onOpenApiSettings={requestOpenApiSettings}
-          />
+          <Suspense fallback={<p className="page-wrap" role="status">正在读取知识点手册…</p>}>
+            <StudyNotesView
+              bank={library.activeBank}
+              onPracticeChapter={handlePracticeChapter}
+              onOpenApiSettings={requestOpenApiSettings}
+            />
+          </Suspense>
         )}
       </main>
 
