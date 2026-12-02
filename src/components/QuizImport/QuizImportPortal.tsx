@@ -84,7 +84,7 @@ function QuizImportPortalInner({
   useEffect(() => {
     if (library.migratedFromV1) {
       setToast({
-        msg: '已自动无损迁移 V1 本地刷题进度至多题库存储（quizhub-v2）',
+        msg: '已自动同步并升级历史本地刷题进度',
         tone: 'success',
       });
     }
@@ -132,7 +132,6 @@ function QuizImportPortalInner({
               origin: 'comprehensive_bank' as const,
               file: trimmedName,
               ref: '手动录入 #1',
-              note: '来源格式：手动录入',
             },
           },
         ]

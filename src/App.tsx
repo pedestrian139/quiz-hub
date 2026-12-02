@@ -609,7 +609,7 @@ function AppShell() {
   useEffect(() => {
     if (library.migratedFromV1 && !migrationToastShownRef.current) {
       migrationToastShownRef.current = true;
-      notify('已自动无损迁移 V1 本地刷题进度至多题库存储（quizhub-v2）', 'success');
+      notify('已自动同步并升级历史本地刷题进度', 'success');
     }
   }, [library.migratedFromV1, notify]);
 

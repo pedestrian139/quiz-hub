@@ -463,8 +463,8 @@ describe('useTheme & ThemeProvider', () => {
     expect(dark).toContain('--apple-bg-canvas: #000000;');
     expect(dark).toContain('--apple-bg-surface: #1a1a1a;');
     expect(dark).toContain('--apple-text-primary: #ffffff;');
-    expect(dark).toContain('--apple-text-secondary: #c7c7cc;');
-    expect(dark).toContain('--apple-text-tertiary: #8e8e93;');
+    expect(dark).toContain('--apple-text-secondary: #dcdce2;');
+    expect(dark).toContain('--apple-text-tertiary: #a6a6b0;');
     expect(dark).toContain('--apple-accent: #1c69d4;');
     expect(dark).toContain('--apple-accent-solid: #1c69d4;');
     expect(dark).toContain('--apple-accent-text: #60a5fa;');

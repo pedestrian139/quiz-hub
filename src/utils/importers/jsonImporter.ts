@@ -1,3 +1,4 @@
+import { sanitizeQuestionNote } from '../../core/questionUtils';
 import type { QuestionOrigin, QuestionType } from '../../types/quiz';
 import {
   QUIZHUB_SHARE_SCHEMA,
@@ -286,7 +287,7 @@ function parseExternalQuestionArray(
     if (isSafeRecord(rawItem.source)) {
       const ref = cleanText(rawItem.source.ref);
       if (ref) sourceRef = ref;
-      const note = cleanText(rawItem.source.note);
+      const note = sanitizeQuestionNote(cleanText(rawItem.source.note));
       if (note) sourceNote = note;
       const orig = cleanText(rawItem.source.origin) as QuestionOrigin;
       if (VALID_V1_ORIGINS.has(orig)) {

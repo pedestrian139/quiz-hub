@@ -8,6 +8,7 @@ import {
   getOptionLabel,
   getOriginLabel,
   isObjectiveQuestion,
+  sanitizeQuestionNote,
 } from '../core/questionUtils';
 import { computeSessionResult } from '../core/quizEngine';
 import { TYPE_NAME } from '../data/catalog';
@@ -617,6 +618,7 @@ export function QuizSession({
   const sourceTagText = `${originLabel}${q.source?.ref ? ` · ${q.source.ref}` : ''}`;
   const progressPct = total > 0 ? Math.round(((safeIndex + 1) / total) * 100) : 100;
   const baseExplainText = (q.explain ?? '').trim() || (q.explanation ?? '').trim();
+  const cleanSourceNote = sanitizeQuestionNote(q.source?.note);
   const hasAnswerAnalysisContent = isObjectiveQuestion(q.type)
     ? isGraded && Boolean(currentRecord)
     : isRevealed || (isShortAiMode && Boolean(shortAiResults[q.id]));
@@ -1094,20 +1096,9 @@ export function QuizSession({
               className="btn btn--primary"
               onClick={handleNext}
             >
-              {isLast ? '看结果' : '下一题'}
+              {isLast ? '完成交卷' : '下一题'}
               <Icon name="arrowRight" size={16} />
             </motion.button>
-
-            {!isLast && (
-              <button
-                type="button"
-                data-testid="btn-finish"
-                className="btn btn--ghost mobile-only-bar-btn"
-                onClick={() => finishSession(sessionAnswers, sessionMastery)}
-              >
-                交卷
-              </button>
-            )}
           </div>
 
           <section
@@ -1145,7 +1136,11 @@ export function QuizSession({
                     }
                   />
                 </div>
-                {q.source?.note && <div className="quiz-feedback__note">补充说明：{q.source.note}</div>}
+                {cleanSourceNote && (
+                  <div data-testid="quiz-feedback-note" className="quiz-feedback__note">
+                    补充说明：{cleanSourceNote}
+                  </div>
+                )}
               </div>
             )}
             </FluidExpand>
@@ -1259,6 +1254,12 @@ export function QuizSession({
                     <RichContent content={baseExplainText} />
                   </div>
                 )}
+
+                {cleanSourceNote && (
+                  <div data-testid="quiz-feedback-note" className="quiz-feedback__note">
+                    补充说明：{cleanSourceNote}
+                  </div>
+                )}
               </div>
             </FluidExpand>
 
@@ -1350,6 +1351,20 @@ export function QuizSession({
                   })}
                 </div>
               )}
+
+              <div className="answer-sheet-card__foot">
+                <span className="answer-sheet-card__summary">
+                  已作答 {answeredCount} / {total} 题
+                </span>
+                <button
+                  type="button"
+                  data-testid="btn-finish"
+                  className="btn btn--ghost btn--sm"
+                  onClick={() => finishSession(sessionAnswers, sessionMastery)}
+                >
+                  提前交卷 · 查看成绩
+                </button>
+              </div>
             </section>
           )}
         </div>

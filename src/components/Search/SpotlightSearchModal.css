@@ -99,6 +99,7 @@
 
 .spotlight__search input::placeholder {
   color: var(--apple-text-tertiary);
+  opacity: 1;
 }
 
 .spotlight__search:focus-within {

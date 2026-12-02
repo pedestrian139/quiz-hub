@@ -154,6 +154,10 @@ export const test = base.extend<{
         }
       };
 
+      await page.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (route) =>
+        route.fulfill({ status: 200, contentType: 'text/css', body: '' }),
+      );
+
       page.on('console', onConsole);
       page.on('pageerror', onPageError);
       page.on('requestfailed', onRequestFailed);
