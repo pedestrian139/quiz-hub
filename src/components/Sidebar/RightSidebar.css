@@ -100,11 +100,11 @@
 .right-sidebar__progress [role='progressbar'] {
   height: 3px;
   border-radius: var(--apple-radius-pill);
-  background: var(--apple-bg-muted);
+  background: var(--track-bg);
   overflow: hidden;
 }
 .right-sidebar__progress [role='progressbar'] span { display: block; height: 100%; background: var(--apple-accent-solid); }
-[data-theme='dark'] .right-sidebar__progress [role='progressbar'] span { background: var(--bmw-m-stripe, var(--apple-accent-solid)); }
+[data-theme='dark'] .right-sidebar__progress [role='progressbar'] span { background: var(--bmw-m-progress, var(--apple-accent-solid)); }
 .right-sidebar__tool-item.right-sidebar__danger { color: var(--apple-bad-text); }
 @media (min-width: 768px) {
   .right-sidebar__section.right-sidebar__mobile-nav { display: none; }
@@ -192,6 +192,12 @@ body:has(.clear-progress-backdrop:not([data-fluid-exiting])) { overflow: hidden;
   color: var(--apple-text-primary);
   border-color: var(--apple-border-subtle);
   font-weight: 660;
+}
+
+[data-theme='dark'] .right-sidebar__nav-item.is-active {
+  background: var(--bmw-selected-tint);
+  border-color: var(--bmw-pill-border);
+  color: var(--apple-text-primary);
 }
 
 .right-sidebar__nav-icon {

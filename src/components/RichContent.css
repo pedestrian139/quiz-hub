@@ -1,5 +1,6 @@
 .rich-content {
-  color: var(--ink-2);
+  color: var(--apple-text-primary);
+  opacity: 1;
   font-size: 0.95rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
@@ -9,6 +10,7 @@
 .rich-content--inline {
   display: inline;
   line-height: inherit;
+  color: inherit;
 }
 
 .rich-content--block > :first-child {
@@ -157,6 +159,8 @@
 
 .rich-content .katex {
   font-size: 1.04em;
+  color: inherit;
+  opacity: 1;
 }
 
 .rich-content .katex-display {

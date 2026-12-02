@@ -163,19 +163,16 @@ test.describe('Study Notes 5C Real Integration & Responsive Workbench', () => {
 
     await seedFixtureBank(page, bank, makeEmptyStore(), { targetHashRoute: '#/notes' });
 
-    // Light & Dark contrast verification on empty state solid button (zero blue, crisp ink)
+    // Light & Dark contrast verification on empty state solid button (Apple Blue / BMW Official Blue + white text)
     for (const mode of ['light', 'dark'] as const) {
       await switchThemeMode(page, mode);
       await expect(page.locator('html')).toHaveAttribute('data-theme', mode);
       const primaryBtn = page.getByTestId('study-notes-empty').locator('.study-button--accent');
       await expect(primaryBtn).toHaveCSS(
         'background-color',
-        mode === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 113, 227)',
+        mode === 'dark' ? 'rgb(28, 105, 212)' : 'rgb(0, 113, 227)',
       );
-      await expect(primaryBtn).toHaveCSS(
-        'color',
-        mode === 'dark' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)',
-      );
+      await expect(primaryBtn).toHaveCSS('color', 'rgb(255, 255, 255)');
     }
 
     // Direct import error resilience (corrupted .docx + empty .txt -> inline error, 0 window.alert)
