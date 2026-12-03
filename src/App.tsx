@@ -30,7 +30,9 @@ import { useSpotlightShortcut } from './components/Search/useSpotlightShortcut';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { ClearProgressModal } from './components/Sidebar/ClearProgressModal';
 import { usePracticeScope } from './hooks/practiceScope';
+import { materialTaskPersistence } from './features/material-import/storage/taskPersistence';
 import {
+  isApiConfigReady,
   loadApiConfig,
   OPEN_API_SETTINGS_EVENT,
   requestOpenApiSettings,
@@ -53,12 +55,16 @@ import {
 
 const QuizImportPortal = lazy(() => import('./components/QuizImport/QuizImportPortal').then((module) => ({ default: module.QuizImportPortal })));
 const StudyNotesView = lazy(() => import('./features/study-notes/StudyNotesView').then((module) => ({ default: module.StudyNotesView })));
+const GlobalMaterialImport = lazy(() => import('./features/material-import/components/GlobalMaterialImport').then((module) => ({ default: module.GlobalMaterialImport })));
+const MaterialChapterLinks = lazy(() => import('./features/material-import/components/MaterialChapterLinks').then((module) => ({ default: module.MaterialChapterLinks })));
 
 const QuizSession = lazy(() => import('./pages/QuizSession').then((module) => ({ default: module.QuizSession })));
 const ApiSettingsModal = lazy(() => import('./components/ApiSettings/ApiSettingsModal').then((module) => ({ default: module.ApiSettingsModal })));
 const SpotlightSearchModal = lazy(() => import('./components/Search/SpotlightSearchModal').then((module) => ({ default: module.SpotlightSearchModal })));
 const RightSidebar = lazy(() => import('./components/Sidebar/RightSidebar').then((module) => ({ default: module.RightSidebar })));
 const RichContent = lazy(() => import('./components/RichContent').then((module) => ({ default: module.RichContent })));
+
+let materialRuntimeActivated = false;
 
 function useOverlayMount(open: boolean): boolean {
   const [mounted, setMounted] = useState(open);
@@ -521,12 +527,36 @@ function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [clearTarget, setClearTarget] = useState<{ id: string; name: string } | null>(null);
   const [apiModalOpen, setApiModalOpen] = useState(false);
+  const [materialRequest, setMaterialRequest] = useState(0);
+  const [materialAbort, setMaterialAbort] = useState<string | null>(null);
+  const [renderMaterialRuntime, setRenderMaterialRuntime] = useState(() => materialRuntimeActivated);
   const renderSidebar = useOverlayMount(sidebarOpen);
   const renderApiModal = useOverlayMount(apiModalOpen);
   const renderImportPortal = useOverlayMount(library.importModalOpen);
   const [apiConfig, setApiConfig] = useState<ApiConfig>(() =>
     loadApiConfig(practiceScope),
   );
+  const materialApiReady = isApiConfigReady(apiConfig);
+  const activateMaterialRuntime = useCallback(() => {
+    materialRuntimeActivated = true;
+    setRenderMaterialRuntime(true);
+  }, []);
+  useEffect(() => {
+    if (renderMaterialRuntime) return;
+    let mounted = true;
+    void materialTaskPersistence.has(practiceScope).then((exists) => {
+      if (mounted && exists) activateMaterialRuntime();
+    });
+    return () => { mounted = false; };
+  }, [activateMaterialRuntime, practiceScope, renderMaterialRuntime]);
+
+  const openMaterial = useCallback(() => {
+    setMaterialRequest((request) => request + 1);
+    library.openImportModal();
+  }, [library.openImportModal]);
+  useEffect(() => {
+    if (!library.importModalOpen) setMaterialRequest(0);
+  }, [library.importModalOpen]);
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
   const openSearch = useCallback(() => {
     setSidebarOpen(false);
@@ -817,7 +847,15 @@ function AppShell() {
           notify('已清空当前题库记录', 'success');
         }}
       />
-      {renderImportPortal && <Suspense fallback={null}><QuizImportPortal hideLauncher /></Suspense>}
+      <Suspense fallback={null}>
+        {renderMaterialRuntime && <GlobalMaterialImport scope={practiceScope} importOpen={library.importModalOpen} apiReady={materialApiReady}
+          abortRequest={materialAbort} onAbortRequest={setMaterialAbort} onOpenMaterial={openMaterial} />}
+      </Suspense>
+      <Suspense fallback={null}>
+        {renderImportPortal && <QuizImportPortal hideLauncher materialRequest={materialRequest} apiReady={materialApiReady}
+          onMaterialEnter={activateMaterialRuntime} onMaterialAbort={setMaterialAbort}
+          onMaterialImported={(name) => notify(`已将整理结果保存到《${name}》`, 'success')} />}
+      </Suspense>
       <Suspense fallback={null}>
         <AnimatePresence>
           {searchOpen && (
@@ -971,6 +1009,12 @@ function AppShell() {
 
         {library.ready && route === 'notes' && (
           <Suspense fallback={<p className="page-wrap" role="status">正在读取知识点手册…</p>}>
+            {!library.activeBank.builtin && <MaterialChapterLinks bank={library.activeBank} onPractice={(chapterId) => {
+              startSessionWithConfig({
+                kind: 'mode', title: '本章刷题',
+                opts: { mode: 'all', chapters: [chapterId], count: 0, order: 'seq' },
+              });
+            }} />}
             <StudyNotesView
               bank={library.activeBank}
               onPracticeChapter={handlePracticeChapter}

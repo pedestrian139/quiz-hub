@@ -337,8 +337,8 @@ test.describe('Study Notes 5C Real Integration & Responsive Workbench', () => {
       },
     });
 
-    await seedFixtureBank(page, bank, makeEmptyStore(), { targetHashRoute: '#/notes' });
-
+    await seedFixtureBank(page, bank, makeEmptyStore());
+    await clickNav(page, 'notes');
     await page.getByRole('button', { name: /AI 整理复习资料/ }).click();
     const workbench = page.getByRole('dialog', { name: '导入知识点手册' });
     await expect(workbench.getByTestId('study-notes-ai-notice')).toContainText('消耗额度');
