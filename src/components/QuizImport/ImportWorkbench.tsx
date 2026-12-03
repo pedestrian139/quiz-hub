@@ -82,6 +82,10 @@ interface ImportWorkbenchProps {
     targetBankId: string,
     input: CreateCustomBankInput,
   ) => Promise<void>;
+  initialFiles?: File[];
+  initialPasteText?: string;
+  autoParsePaste?: boolean;
+  onReselect?: () => void;
   notify: (message: string, tone?: 'info' | 'success' | 'error') => void;
 }
 
@@ -189,6 +193,10 @@ export function ImportWorkbench({
   onCommitBank,
   onUseExistingBank,
   onReplaceExistingBank,
+  initialFiles,
+  initialPasteText,
+  autoParsePaste = false,
+  onReselect,
   notify,
 }: ImportWorkbenchProps) {
   const scope = usePracticeScope();
@@ -196,6 +204,7 @@ export function ImportWorkbench({
   const abortRef = useRef<AbortController | null>(null);
   const bankNameDirtyRef = useRef(false);
   const pendingPasteDetectRef = useRef(false);
+  const initialPayloadConsumedRef = useRef(false);
 
   const customBanks = useMemo(
     () => existingBanks.filter((b) => !b.builtin),
@@ -442,19 +451,93 @@ export function ImportWorkbench({
     }
   };
 
+  const handleSelectedFiles = async (selected: readonly File[]) => {
+    if (selected.length === 0) return;
+    if (selected.length === 1) {
+      await handleSelectedFile(selected[0]!, 'file');
+      return;
+    }
+
+    setParsing(true);
+    try {
+      const mergedDrafts: DraftQuestion[] = [];
+      const mergedNotes: string[] = [];
+      const errors: string[] = [];
+      let suggestedName = '';
+      let format: ImportSourceFormat = 'json';
+
+      for (const file of selected) {
+        const res = await parseImportFile(file);
+        format = res.format;
+        if (!suggestedName && res.suggestedName) {
+          suggestedName = res.suggestedName;
+        }
+        if (res.fatalError) {
+          errors.push(`${file.name}: ${res.fatalError}`);
+          continue;
+        }
+        mergedDrafts.push(...res.drafts);
+        for (const note of res.notes) {
+          if (!mergedNotes.includes(note)) mergedNotes.push(note);
+        }
+      }
+
+      if (mergedDrafts.length === 0) {
+        notify(errors[0] ?? '未能从所选文件中解析出有效题目，请检查格式', 'error');
+        return;
+      }
+
+      applyParseResult({
+        format,
+        suggestedName: suggestedName || '合并导入题库',
+        drafts: annotateDuplicateStems(mergedDrafts),
+        notes: [
+          `已合并 ${selected.length} 个结构化文件`,
+          ...mergedNotes,
+          ...(errors.length > 0 ? [`部分文件跳过：${errors.join('；')}`] : []),
+        ],
+      });
+    } catch (err) {
+      notify(
+        `解析文件失败：${err instanceof Error ? err.message : '请检查文件格式'}`,
+        'error',
+      );
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  useEffect(() => {
+    if (initialPayloadConsumedRef.current) return;
+    initialPayloadConsumedRef.current = true;
+    if (initialFiles && initialFiles.length > 0) {
+      void handleSelectedFiles(initialFiles);
+      return;
+    }
+    if (initialPasteText !== undefined) {
+      const normalized = normalizeLineEndings(initialPasteText);
+      setInputMode('paste');
+      setPasteText(normalized);
+      if (autoParsePaste && normalized.trim()) {
+        applyParseResult(parsePastedContent(normalized));
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = e.target.files ? Array.from(e.target.files) : [];
     e.target.value = '';
-    if (!file) return;
-    await handleSelectedFile(file, 'file');
+    if (files.length === 0) return;
+    await handleSelectedFiles(files);
   };
 
   const handleDrop = async (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) {
-      await handleSelectedFile(file, 'file');
+    const files = e.dataTransfer.files ? Array.from(e.dataTransfer.files) : [];
+    if (files.length > 0) {
+      await handleSelectedFiles(files);
     }
   };
 
@@ -1180,6 +1263,24 @@ export function ImportWorkbench({
           </div>
         )}
 
+        {!isReviewMode && onReselect && (
+          <div className="qi-reselect-bar">
+            <button
+              type="button"
+              data-testid="import-reselect-btn"
+              className="qi-btn qi-btn--sm qi-back-btn"
+              disabled={parsing || washing}
+              onClick={() => {
+                resetAfterCommit();
+                onReselect();
+              }}
+            >
+              <Icon name="arrowLeft" size={15} />
+              <span>重新选择文件</span>
+            </button>
+          </div>
+        )}
+
         <div className="qi-card qi-config-card">
           <div className="qi-toolbar">
             <div className="qi-btn-group">
@@ -1623,6 +1724,23 @@ export function ImportWorkbench({
           </div>
 
           <div className="qi-preview-scroll">
+            {onReselect && (
+              <div className="qi-reselect-bar">
+                <button
+                  type="button"
+                  data-testid="import-reselect-btn"
+                  className="qi-btn qi-btn--sm qi-back-btn"
+                  disabled={washing}
+                  onClick={() => {
+                    resetAfterCommit();
+                    onReselect();
+                  }}
+                >
+                  <Icon name="arrowLeft" size={15} />
+                  <span>重新选择文件</span>
+                </button>
+              </div>
+            )}
             {washing && washProgress && (
               <div data-testid="ai-wash-progress" className="qi-card qi-wash-progress">
                 <div className="qi-toolbar">
