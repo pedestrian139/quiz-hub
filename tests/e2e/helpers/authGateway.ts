@@ -39,14 +39,6 @@ export interface CloudApiEntry {
   apiKey: string;
 }
 
-interface CloudStudyNoteEntry {
-  user_id: string;
-  bank_id: string;
-  title: string;
-  content: string;
-  updated_at: string;
-}
-
 function accessToken(id: string): string {
   const claims = { sub: id, exp: Math.floor(Date.now() / 1000) + 3600, role: 'authenticated', aud: 'authenticated' };
   return `${Buffer.from('{"alg":"HS256","typ":"JWT"}').toString('base64url')}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.test`;
@@ -57,7 +49,6 @@ export async function installAuthGateway(page: Page) {
   const otpByEmail = new Map<string, string>();
   const banksByUser = new Map<string, Map<string, CloudBankEntry>>();
   const progressByUser = new Map<string, Map<string, CloudProgressEntry>>();
-  const studyNotesByUser = new Map<string, Map<string, CloudStudyNoteEntry>>();
   const apiConfigByUser = new Map<string, CloudApiEntry>();
 
   const imports: Record<string, unknown>[] = [];
@@ -267,32 +258,6 @@ export async function installAuthGateway(page: Page) {
           return respond(entry ? [{ store: entry.store, revision: entry.revision, reset_at: entry.reset_at }] : []);
         }
         return respond([...map.values()].map(({ bank_id, store, revision, reset_at }) => ({ bank_id, store, revision, reset_at })));
-      }
-      case '/rest/v1/study_notes': {
-        if (!signedIn) return respond({ code: '42501', message: 'Forbidden' }, 403);
-        const notes = studyNotesByUser.get(signedIn.user_id) ?? new Map<string, CloudStudyNoteEntry>();
-        if (request.method() === 'GET') {
-          const account = url.searchParams.get('user_id');
-          if (account && account !== `eq.${signedIn.user_id}`) return respond([]);
-          const offset = Number(url.searchParams.get('offset') ?? 0);
-          const limit = Number(url.searchParams.get('limit') ?? 100);
-          return respond([...notes.values()].sort((a, b) => a.bank_id.localeCompare(b.bank_id)).slice(offset, offset + limit));
-        }
-        if (request.method() !== 'POST' || url.searchParams.get('on_conflict') !== 'user_id,bank_id') {
-          throw new Error(`Unexpected study notes request ${request.method()} ${url.pathname}`);
-        }
-        const incoming = request.postDataJSON() as CloudStudyNoteEntry[];
-        if (incoming.some((note) => note.user_id !== signedIn.user_id)) {
-          return respond({ code: '42501', message: 'Forbidden' }, 403);
-        }
-        studyNotesByUser.set(signedIn.user_id, notes);
-        const saved = incoming.map((note) => {
-          const stored = notes.get(note.bank_id);
-          if (stored && Date.parse(stored.updated_at) >= Date.parse(note.updated_at)) return stored;
-          notes.set(note.bank_id, note);
-          return note;
-        });
-        return respond(saved, 201);
       }
       case '/rest/v1/user_api_configs': {
         if (!signedIn) return respond({ code: '42501', message: 'Forbidden' }, 403);

@@ -3,7 +3,7 @@ import { SPRING_SMOOTH } from '../../components/motion';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RichContent } from '../../components/RichContent';
 import { Icon } from '../../components/ui/Icons';
-import { isAccountPracticeScope, type PracticeScope } from '../../core/practiceScope';
+import type { PracticeScope } from '../../core/practiceScope';
 import {
   exportStudyNoteAsMarkdown,
   extractStudyNoteOutline,
@@ -11,14 +11,12 @@ import {
 } from '../../core/studyNotesParser';
 import { usePracticeScope } from '../../hooks/practiceScope';
 import { requestOpenApiSettings } from '../../services';
-import { queueCloudStudyNoteSave } from '../../services/cloudSync';
 import { BUILTIN_GUIDE_BANK_ID } from '../../utils/quizImportTypes';
 import { useStudyNotes, type StudyNoteBank } from '../../utils/useStudyNotes';
 import { guidePracticeChapters, guideStudyNote } from './guideStudyNote';
 import { StudyNotesDialog } from './StudyNotesDialog';
 import { StudyNotesImport, type StudyNotesImportTab } from './StudyNotesImport';
 import { splitStudyNoteSections, type StudyNoteSection } from './studyNotesAdapter';
-import { readAccountStudyNote, writeAccountStudyNote } from './studyNotesSyncStorage';
 import './studyNotes.css';
 
 interface StudyNotesViewProps {
@@ -135,16 +133,7 @@ function BankStudyNotes({
           onClose={() => setImportTab(null)}
           onOpenApiSettings={onOpenApiSettings}
           onSave={(input) => {
-            if (isAccountPracticeScope(scope)) {
-              const previous = readAccountStudyNote(scope, bank.id);
-              const saved = save(input);
-              if (previous && previous.updatedAt >= saved.updatedAt) {
-                writeAccountStudyNote(scope, { ...saved, updatedAt: previous.updatedAt + 1 });
-              }
-              queueCloudStudyNoteSave(scope, bank.id);
-            } else {
-              save(input);
-            }
+            save(input);
             setImportTab(null);
           }}
         />

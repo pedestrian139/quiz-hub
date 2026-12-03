@@ -1,12 +1,12 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { exportStoreJson, importStoreJson } from '../../core/storage';
 import type { UserStore } from '../../types/quiz';
-import { FluidDrawer, FluidExpand, FluidSegment, FluidSegmented } from '../motion';
+import { FluidDrawer, FluidSegment, FluidSegmented } from '../motion';
 import type { Route } from '../../router/useHashRoute';
 import { ROUTE_HASH } from '../../router/useHashRoute';
 import { useTheme, type ThemePreference } from '../../hooks/useTheme';
 import type { ImportModalTab } from '../../utils/BankLibraryContext';
-import { isApiConfigReady, type ApiConfig } from '../../services/apiConfig';
+import { isApiConfigReady, type ApiConfig } from '../../services';
 import { isAuthConfigured, logout, resumeGuestUpgrade, syncLocalData } from '../../services/authService';
 import { hydrateAccountFromCloud, retryCloudSync, useCloudSyncState } from '../../services/cloudSync';
 import { openAuthModal, refreshAuthIdentity, useAuthUiState, type AuthModalMode } from '../Auth/authState';
@@ -38,79 +38,6 @@ const THEME_OPTIONS: Array<{
   { value: 'dark', label: '深色主题', shortLabel: '深色', icon: 'moon' },
 ];
 
-interface BankProgress {
-  id: string;
-  name: string;
-  practiced: number;
-  total: number;
-}
-
-interface SidebarBankCardProps {
-  bank: BankProgress;
-  banks?: readonly BankProgress[];
-  onSwitchBank?: (bankId: string) => void;
-  onImport: () => void;
-}
-
-function SidebarBankCard({ bank, banks, onSwitchBank, onImport }: SidebarBankCardProps) {
-  const [expanded, setExpanded] = useState(false);
-  const pickerId = useId();
-  const toggle = useRef<HTMLButtonElement>(null);
-  const canSwitch = Boolean(banks && onSwitchBank);
-
-  function chooseBank(bankId: string) {
-    setExpanded(false);
-    toggle.current?.focus({ preventScroll: true });
-    if (bankId !== bank.id) onSwitchBank?.(bankId);
-  }
-
-  return (
-    <div className="right-sidebar__progress" data-testid="sidebar-bank-progress">
-      {canSwitch ? (
-        <button ref={toggle} type="button" className="right-sidebar__bank-toggle" data-testid="sidebar-bank-switcher"
-          aria-expanded={expanded} aria-controls={pickerId} onClick={() => setExpanded((value) => !value)}>
-          <strong title={bank.name}>{bank.name}</strong>
-          <span className="right-sidebar__bank-pill">
-            切换 <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={13} />
-          </span>
-        </button>
-      ) : <strong>{bank.name}</strong>}
-      <span>已练 {bank.practiced} / {bank.total} 题</span>
-      <div role="progressbar" aria-label="当前题库进度" aria-valuemin={0} aria-valuemax={Math.max(1, bank.total)} aria-valuenow={bank.practiced}>
-        <span style={{ width: bank.total ? `${Math.min(100, bank.practiced / bank.total * 100)}%` : '0%' }} />
-      </div>
-
-      {canSwitch && (
-        <div id={pickerId} className="right-sidebar__bank-picker" data-expanded={expanded} inert={!expanded}>
-          <div className="right-sidebar__bank-picker-clip">
-            <FluidExpand open={expanded}>
-              <ul className="right-sidebar__bank-list" aria-label="可切换题库" data-testid="sidebar-bank-switcher-list">
-                {banks?.map((option) => (
-                  <li key={option.id}>
-                    <button type="button" className="right-sidebar__bank-option" data-testid={`sidebar-bank-option-${option.id}`}
-                      aria-current={option.id === bank.id ? true : undefined} onClick={() => chooseBank(option.id)}>
-                      <span className="right-sidebar__bank-option-label">
-                        <strong>{option.name}</strong>
-                        <small>已练 {option.practiced} / {option.total} 题</small>
-                      </span>
-                      {option.id === bank.id && <Icon name="check" size={17} />}
-                    </button>
-                  </li>
-                ))}
-                <li>
-                  <button type="button" className="right-sidebar__bank-import" data-testid="sidebar-bank-import" onClick={onImport}>
-                    <span aria-hidden="true">+</span> 导入新题库
-                  </button>
-                </li>
-              </ul>
-            </FluidExpand>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export interface RightSidebarProps {
   open: boolean;
   onClose: () => void;
@@ -121,9 +48,7 @@ export interface RightSidebarProps {
   onOpenImport: (tab?: ImportModalTab) => void;
   apiConfig: ApiConfig;
   onOpenApiSettings: () => void;
-  bank?: BankProgress & { store: UserStore };
-  banks?: readonly BankProgress[];
-  onSwitchBank?: (bankId: string) => void;
+  bank?: { id: string; name: string; practiced: number; total: number; store: UserStore };
   onImportProgress?: (bankId: string, store: UserStore) => void;
   onClearProgress?: (bankId: string) => void;
   isMobile?: boolean;
@@ -140,8 +65,6 @@ export function RightSidebar({
   apiConfig,
   onOpenApiSettings,
   bank,
-  banks,
-  onSwitchBank,
   onImportProgress,
   onClearProgress,
   isMobile = false,
@@ -437,13 +360,13 @@ export function RightSidebar({
               </div>
             )}
             {bank && (
-              <SidebarBankCard bank={bank} banks={banks} onSwitchBank={onSwitchBank && ((bankId) => {
-                setProgressMessage(null);
-                onSwitchBank(bankId);
-              })} onImport={() => {
-                dismiss(false);
-                onOpenImport('import');
-              }} />
+              <div className="right-sidebar__progress" data-testid="sidebar-bank-progress">
+                <strong>{bank.name}</strong>
+                <span>已练 {bank.practiced} / {bank.total} 题</span>
+                <div role="progressbar" aria-label="当前题库进度" aria-valuemin={0} aria-valuemax={Math.max(1, bank.total)} aria-valuenow={bank.practiced}>
+                  <span style={{ width: bank.total ? Math.min(100, bank.practiced / bank.total * 100) + "%" : "0%" }} />
+                </div>
+              </div>
             )}
           </section>
           {isMobile && <section className="right-sidebar__section right-sidebar__mobile-nav" aria-label="页面导航">
