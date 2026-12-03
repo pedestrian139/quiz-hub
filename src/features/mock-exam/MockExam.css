@@ -1,0 +1,345 @@
+.mock-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--apple-bg-scrim);
+  backdrop-filter: var(--apple-glass-blur);
+  -webkit-backdrop-filter: var(--apple-glass-blur);
+}
+
+.mock-modal {
+  width: min(100%, 500px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 22px;
+  border-radius: var(--apple-radius-lg);
+  border: 1px solid var(--apple-border-default);
+  background: var(--apple-bg-elevated);
+  color: var(--apple-text-primary);
+  box-shadow: var(--apple-shadow-modal);
+  outline: none;
+}
+
+.mock-modal--confirm {
+  width: min(100%, 440px);
+}
+
+.mock-modal__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.mock-modal__title {
+  margin: 8px 0 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--apple-text-primary);
+}
+
+.mock-modal__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--apple-radius-pill);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-subtle);
+  color: var(--apple-text-secondary);
+}
+
+.mock-modal__close:hover {
+  background: var(--apple-bg-hover);
+  color: var(--apple-text-primary);
+}
+
+.mock-modal__form {
+  display: grid;
+  gap: 16px;
+}
+
+.mock-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mock-field__label {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--apple-text-primary);
+}
+
+.mock-field__hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--apple-text-secondary);
+}
+
+.mock-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mock-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 6px 14px;
+  border-radius: var(--apple-radius-pill);
+  border: 1px solid var(--apple-border-default);
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-secondary);
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.mock-pill-btn:hover {
+  border-color: var(--apple-accent);
+  color: var(--apple-text-primary);
+}
+
+.mock-pill-btn.is-active {
+  background: var(--apple-accent-solid);
+  border-color: var(--apple-accent-solid);
+  color: var(--on-solid);
+}
+
+[data-theme='dark'] .mock-pill-btn.is-active {
+  background: var(--bmw-pill-tint);
+  border-color: var(--bmw-pill-border);
+  color: var(--apple-accent-text);
+}
+
+.mock-custom-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 4px 10px;
+  border-radius: var(--apple-radius-pill);
+  border: 1px solid var(--apple-border-default);
+  background: var(--apple-bg-surface);
+  font-size: 13px;
+  color: var(--apple-text-secondary);
+}
+
+.mock-custom-duration input {
+  width: 60px;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--apple-text-primary);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+
+.mock-modal__summary {
+  padding: 10px 14px;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-subtle);
+  font-size: 13px;
+  color: var(--apple-text-secondary);
+}
+
+.mock-modal__summary strong {
+  color: var(--apple-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mock-modal__warn-icon {
+  color: var(--apple-warn);
+  margin-bottom: 4px;
+}
+
+.mock-modal__desc {
+  margin: 8px 0 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--apple-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.mock-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Mock Exam Report */
+.mock-report-hero,
+.mock-diagnosis-card {
+  position: relative;
+  border-radius: var(--apple-radius-lg);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-surface);
+  box-shadow: var(--apple-shadow-sm);
+  padding: 24px 22px;
+}
+
+.mock-report-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+[data-theme='dark'] .mock-report-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 12% auto;
+  height: 2px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--bmw-m-stripe);
+  pointer-events: none;
+}
+
+.mock-report-hero__eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mock-report-score-block {
+  display: grid;
+  gap: 4px;
+}
+
+.mock-report-score-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--apple-text-secondary);
+}
+
+.mock-report-accuracy {
+  font-size: clamp(38px, 6vw, 52px);
+  line-height: 1.1;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.mock-diagnosis-card {
+  display: grid;
+  gap: 14px;
+}
+
+.mock-diagnosis-empty {
+  margin: 0;
+  font-size: 14px;
+  color: var(--apple-text-secondary);
+}
+
+.mock-chapter-list {
+  display: grid;
+  gap: 12px;
+}
+
+.mock-chapter-row {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--apple-radius-md);
+  border: 1px solid var(--apple-border-subtle);
+  background: var(--apple-bg-subtle);
+}
+
+.mock-chapter-row__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.mock-chapter-row__name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--apple-text-primary);
+}
+
+.mock-chapter-row__stats {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-inline-start: auto;
+}
+
+.mock-chapter-row__count {
+  font-size: 12.5px;
+  color: var(--apple-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.mock-chapter-row__pct {
+  font-size: 16px;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+}
+
+.mock-chapter-bar {
+  height: 8px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--track-bg);
+  overflow: hidden;
+}
+
+.mock-chapter-bar__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--apple-radius-pill);
+  transition: width 260ms ease;
+}
+
+.mock-chapter-bar__fill[data-accuracy-tone='excellent'] {
+  background: var(--accuracy-excellent);
+}
+
+.mock-chapter-bar__fill[data-accuracy-tone='good'] {
+  background: var(--accuracy-good);
+}
+
+.mock-chapter-bar__fill[data-accuracy-tone='fair'] {
+  background: var(--accuracy-fair);
+}
+
+.mock-chapter-bar__fill[data-accuracy-tone='low'],
+.mock-chapter-bar__fill[data-accuracy-tone='empty'] {
+  background: var(--accuracy-low);
+}
+
+@media (max-width: 640px) {
+  .mock-modal {
+    padding: 18px 16px;
+  }
+
+  .mock-custom-duration input {
+    font-size: 16px;
+  }
+
+  .mock-report-hero,
+  .mock-diagnosis-card {
+    padding: 18px 14px;
+  }
+}

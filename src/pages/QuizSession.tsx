@@ -1,5 +1,13 @@
 import { motion, useReducedMotionConfig } from 'motion/react';
-import { EASE_QUESTION_SWITCH, FluidExpand, SPRING_SNAPPY, SPRING_TACTILE } from '../components/motion';
+import {
+  EASE_QUESTION_SWITCH,
+  FluidExpand,
+  FluidModal,
+  FluidModalSurface,
+  SPRING_SNAPPY,
+  SPRING_TACTILE,
+  useModalFocus,
+} from '../components/motion';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChapterMeta, MasteryLevel, Question, UserRecord, UserStore } from '../types/quiz';
 import {
@@ -13,6 +21,13 @@ import {
 import { computeSessionResult } from '../core/quizEngine';
 import { TYPE_NAME } from '../data/catalog';
 import { Icon, type IconName } from '../components/Icons';
+import {
+  FlagIcon,
+  formatCountdown,
+  getCountdownUrgency,
+  gradeMockExamDrafts,
+  type MockExamDraftChoice,
+} from '../features/mock-exam';
 import {
   AiExplainDrawer,
   AiTutorInlinePanel,
@@ -30,7 +45,7 @@ import {
 } from '../services/apiConfig';
 import { LlmApiError } from '../services/llmClient';
 import { gradeShortAnswer, type SubjectiveGradeFeedback } from '../services/quizAiService';
-import type { QuizActions, ResultSpec, SessionSpec } from './quizTypes';
+import type { Notify, QuizActions, ResultSpec, SessionSpec } from './quizTypes';
 
 interface QuizSessionProps {
   spec: SessionSpec;
@@ -41,11 +56,12 @@ interface QuizSessionProps {
   store: UserStore;
   actions: QuizActions;
   onSaveAiAnalysis?: (questionId: string, content: string, model?: string) => Promise<void> | void;
+  onNotify?: Notify;
   onExit: () => void;
   onFinish: (resultSpec: ResultSpec) => void;
 }
 
-type SheetFilter = 'all' | 'unanswered' | 'wrong' | 'fav';
+type SheetFilter = 'all' | 'unanswered' | 'wrong' | 'fav' | 'flagged' | 'answered';
 
 const FALLBACK_QUESTION: Question = {
   id: '__empty__',
@@ -92,28 +108,57 @@ export function QuizSession({
   store,
   actions,
   onSaveAiAnalysis,
+  onNotify,
   onExit,
   onFinish,
 }: QuizSessionProps) {
   const { queue, config } = spec;
   const total = queue.length;
+  const isMockExam = config.mode === 'mock_exam' || config.kind === 'mock_exam';
+  const isMockReview = config.mode === 'mock_review' || config.kind === 'mock_review';
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const navigationIndex = useRef(0);
   const finished = useRef(false);
   const reducedMotion = useReducedMotionConfig();
   const primaryTap = reducedMotion ? undefined : { scale: 0.97 };
-  const [sessionAnswers, setSessionAnswers] = useState<Record<string, UserRecord>>({});
+  const [sessionAnswers, setSessionAnswers] = useState<Record<string, UserRecord>>(() => {
+    const base: Record<string, UserRecord> = { ...(spec.initialAnswers ?? {}) };
+    if (isMockReview) {
+      const reviewTs = Date.now();
+      for (const item of queue) {
+        if (isObjectiveQuestion(item.type) && !Object.prototype.hasOwnProperty.call(base, item.id)) {
+          base[item.id] = { ok: 0, ts: reviewTs };
+        }
+      }
+    }
+    return base;
+  });
   const [sessionMastery, setSessionMastery] = useState<Record<string, MasteryLevel>>({});
   const [multiDrafts, setMultiDrafts] = useState<Record<string, number[]>>({});
-  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>(() => {
+    if (!isMockReview) return {};
+    const initial: Record<string, boolean> = {};
+    for (const item of queue) {
+      if (!isObjectiveQuestion(item.type)) {
+        initial[item.id] = true;
+      }
+    }
+    return initial;
+  });
+  const [mockChoices, setMockChoices] = useState<Record<string, MockExamDraftChoice>>({});
+  const [flaggedMap, setFlaggedMap] = useState<Record<string, boolean>>({});
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const confirmModalRef = useModalFocus(confirmSubmitOpen);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetFilter, setSheetFilter] = useState<SheetFilter>('all');
 
   const practiceScope = usePracticeScope();
   const { prefs, setAutoExplainOnWrong, setShortAnswerMode } = useWorkspacePrefs();
   const [apiConfig, setApiConfig] = useState<ApiConfig>(() => loadApiConfig(practiceScope));
-  const [shortDrafts, setShortDrafts] = useState<Record<string, string>>({});
+  const [shortDrafts, setShortDrafts] = useState<Record<string, string>>(() => ({
+    ...(spec.initialSubjectiveDrafts ?? {}),
+  }));
   const [shortAiResults, setShortAiResults] = useState<Record<string, SubjectiveGradeFeedback>>({});
   const [shortAiLoading, setShortAiLoading] = useState(false);
   const [shortAiError, setShortAiError] = useState<{
@@ -169,6 +214,140 @@ export function QuizSession({
 
   const chMeta = q ? chapterById?.get(q.chapter) : undefined;
 
+  const mockChoicesRef = useRef(mockChoices);
+  mockChoicesRef.current = mockChoices;
+  const multiDraftsRef = useRef(multiDrafts);
+  multiDraftsRef.current = multiDrafts;
+  const shortDraftsRef = useRef(shortDrafts);
+  shortDraftsRef.current = shortDrafts;
+  const flaggedMapRef = useRef(flaggedMap);
+  flaggedMapRef.current = flaggedMap;
+
+  const isMockQuestionAnswered = useCallback(
+    (item: Question): boolean => {
+      if (item.type === 'choice' || item.type === 'tf') {
+        return (
+          Object.prototype.hasOwnProperty.call(mockChoicesRef.current, item.id) &&
+          mockChoicesRef.current[item.id] !== undefined
+        );
+      }
+      if (item.type === 'multi') {
+        return (multiDraftsRef.current[item.id]?.length ?? 0) > 0;
+      }
+      return (shortDraftsRef.current[item.id] ?? '').trim().length > 0;
+    },
+    [],
+  );
+
+  const submitMockExam = useCallback(
+    (timedOut: boolean) => {
+      if (finished.current) return;
+      finished.current = true;
+      setConfirmSubmitOpen(false);
+      const combinedObjective: Record<string, MockExamDraftChoice> = { ...mockChoicesRef.current };
+      for (const [qId, picked] of Object.entries(multiDraftsRef.current)) {
+        if (picked.length > 0) {
+          combinedObjective[qId] = picked;
+        }
+      }
+      const nowTs = Date.now();
+      const gradedAnswers = gradeMockExamDrafts(
+        queue,
+        combinedObjective,
+        shortDraftsRef.current,
+        nowTs,
+      );
+      const finalElapsed = Math.max(0, nowTs - startedAtRef.current);
+      const totalCount = queue.length;
+      let answeredCountLocal = 0;
+      let correctCount = 0;
+      let wrongCount = 0;
+      let unansweredCount = 0;
+      const wrongQuestionIds: string[] = [];
+      for (const item of queue) {
+        const rec = Object.prototype.hasOwnProperty.call(gradedAnswers, item.id)
+          ? gradedAnswers[item.id]
+          : undefined;
+        if (!rec) {
+          unansweredCount += 1;
+          wrongCount += 1;
+          wrongQuestionIds.push(item.id);
+        } else {
+          answeredCountLocal += 1;
+          if (rec.ok === 1) {
+            correctCount += 1;
+          } else {
+            wrongCount += 1;
+            wrongQuestionIds.push(item.id);
+          }
+        }
+      }
+      const result = {
+        totalCount,
+        answeredCount: answeredCountLocal,
+        correctCount,
+        wrongCount,
+        unansweredCount,
+        accuracyPct: totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0,
+        completionPct: totalCount > 0 ? Math.round((answeredCountLocal / totalCount) * 100) : 0,
+        elapsedMs: finalElapsed,
+        elapsedFormatted: formatElapsed(finalElapsed),
+        wrongQuestionIds,
+      };
+      const flaggedIds = queue
+        .filter((item) => flaggedMapRef.current[item.id] === true)
+        .map((item) => item.id);
+      onFinish({
+        id: spec.id,
+        config,
+        queue,
+        answers: gradedAnswers,
+        mastery: {},
+        result,
+        mockExam: {
+          durationMinutes: config.mockExam?.durationMinutes ?? 60,
+          timedOut,
+          flaggedIds,
+          subjectiveDrafts: { ...shortDraftsRef.current },
+        },
+      });
+    },
+    [config, onFinish, queue, spec.id],
+  );
+
+  const requestFinishMockExam = useCallback(() => {
+    if (finished.current) return;
+    const hasUnanswered = queue.some((item) => !isMockQuestionAnswered(item));
+    const hasFlagged = queue.some((item) => flaggedMapRef.current[item.id] === true);
+    if (hasUnanswered || hasFlagged) {
+      setConfirmSubmitOpen(true);
+      return;
+    }
+    submitMockExam(false);
+  }, [isMockQuestionAnswered, queue, submitMockExam]);
+
+  const totalMockDurationMs = Math.max(1, (config.mockExam?.durationMinutes ?? 60) * 60_000);
+  const remainingMockMs = Math.max(0, totalMockDurationMs - elapsedMs);
+  const countdownUrgency = getCountdownUrgency(remainingMockMs);
+
+  useEffect(() => {
+    if (!isMockExam || remainingMockMs > 0 || finished.current) return;
+    onNotify?.('考试时间到，已自动交卷', 'info');
+    submitMockExam(true);
+  }, [isMockExam, onNotify, remainingMockMs, submitMockExam]);
+
+  useEffect(() => {
+    if (!confirmSubmitOpen) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setConfirmSubmitOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
+  }, [confirmSubmitOpen]);
+
   const finishSession = useCallback(
     (latestAnswers: Record<string, UserRecord>, latestMastery: Record<string, MasteryLevel>) => {
       if (finished.current) return;
@@ -196,10 +375,23 @@ export function QuizSession({
     if (navigationIndex.current < total - 1) {
       navigationIndex.current += 1;
       setCurrentIndex(navigationIndex.current);
+    } else if (isMockExam) {
+      requestFinishMockExam();
+    } else if (isMockReview) {
+      onExit();
     } else {
       finishSession(sessionAnswers, sessionMastery);
     }
-  }, [finishSession, sessionAnswers, sessionMastery, total]);
+  }, [
+    finishSession,
+    isMockExam,
+    isMockReview,
+    onExit,
+    requestFinishMockExam,
+    sessionAnswers,
+    sessionMastery,
+    total,
+  ]);
 
   const handleSelfCheck = useCallback(
     (level: MasteryLevel) => {
@@ -360,21 +552,26 @@ export function QuizSession({
 
   const handleChoicePick = useCallback(
     (optionIdx: number) => {
-      if (!q || q.type !== 'choice' || isGraded) return;
+      if (!q || q.type !== 'choice') return;
       const optCount = q.options?.length ?? 0;
       if (optionIdx < 0 || optionIdx >= optCount) return;
+      if (isMockExam) {
+        setMockChoices((prev) => ({ ...prev, [q.id]: optionIdx }));
+        return;
+      }
+      if (isGraded) return;
       const { record, isCorrect } = actions.answerObjective(q, optionIdx);
       setSessionAnswers((prev) => ({ ...prev, [q.id]: record }));
       if (prefs.autoExplainOnWrong && !isCorrect) {
         void tutor.runExplain(false, record);
       }
     },
-    [actions, isGraded, prefs.autoExplainOnWrong, q, tutor],
+    [actions, isGraded, isMockExam, prefs.autoExplainOnWrong, q, tutor],
   );
 
   const handleMultiToggle = useCallback(
     (optionIdx: number) => {
-      if (!q || q.type !== 'multi' || isGraded) return;
+      if (!q || q.type !== 'multi' || (!isMockExam && isGraded)) return;
       const optCount = q.options?.length ?? 0;
       if (optionIdx < 0 || optionIdx >= optCount) return;
       setMultiDrafts((prev) => {
@@ -386,11 +583,11 @@ export function QuizSession({
         return { ...prev, [q.id]: next };
       });
     },
-    [isGraded, q],
+    [isGraded, isMockExam, q],
   );
 
   const handleSubmitMulti = useCallback(() => {
-    if (!q || q.type !== 'multi' || isGraded) return;
+    if (isMockExam || !q || q.type !== 'multi' || isGraded) return;
     const picked = multiDrafts[q.id] ?? [];
     if (picked.length === 0) return;
     const { record, isCorrect } = actions.answerObjective(q, picked);
@@ -398,24 +595,34 @@ export function QuizSession({
     if (prefs.autoExplainOnWrong && !isCorrect) {
       void tutor.runExplain(false, record);
     }
-  }, [actions, isGraded, multiDrafts, prefs.autoExplainOnWrong, q, tutor]);
+  }, [actions, isGraded, isMockExam, multiDrafts, prefs.autoExplainOnWrong, q, tutor]);
 
   const handleTfPick = useCallback(
     (val: boolean) => {
-      if (!q || q.type !== 'tf' || isGraded) return;
+      if (!q || q.type !== 'tf') return;
+      if (isMockExam) {
+        setMockChoices((prev) => ({ ...prev, [q.id]: val }));
+        return;
+      }
+      if (isGraded) return;
       const { record, isCorrect } = actions.answerObjective(q, val);
       setSessionAnswers((prev) => ({ ...prev, [q.id]: record }));
       if (prefs.autoExplainOnWrong && !isCorrect) {
         void tutor.runExplain(false, record);
       }
     },
-    [actions, isGraded, prefs.autoExplainOnWrong, q, tutor],
+    [actions, isGraded, isMockExam, prefs.autoExplainOnWrong, q, tutor],
   );
 
+  const handleToggleFlag = useCallback(() => {
+    if (!q || !isMockExam) return;
+    setFlaggedMap((prev) => ({ ...prev, [q.id]: !prev[q.id] }));
+  }, [isMockExam, q]);
+
   const handleReveal = useCallback(() => {
-    if (!q) return;
+    if (isMockExam || !q) return;
     setRevealedIds((prev) => (prev[q.id] ? prev : { ...prev, [q.id]: true }));
-  }, [q]);
+  }, [isMockExam, q]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -477,7 +684,7 @@ export function QuizSession({
         return;
       }
 
-      if ((q.type === 'choice' || q.type === 'multi') && !isGraded) {
+      if ((q.type === 'choice' || q.type === 'multi') && (isMockExam || !isGraded)) {
         let optIdx = -1;
         if (e.key >= '1' && e.key <= '4') {
           optIdx = Number(e.key) - 1;
@@ -496,7 +703,7 @@ export function QuizSession({
         }
       }
 
-      if (q.type === 'tf' && !isGraded) {
+      if (q.type === 'tf' && (isMockExam || !isGraded)) {
         if (e.key === '1') {
           e.preventDefault();
           handleTfPick(true);
@@ -509,7 +716,7 @@ export function QuizSession({
         }
       }
 
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !isMockExam) {
         if (q.type === 'multi') {
           if (!isGraded) {
             e.preventDefault();
@@ -550,6 +757,7 @@ export function QuizSession({
     handleSubmitMulti,
     handleTfPick,
     isGraded,
+    isMockExam,
     isShortAiMode,
     multiDrafts,
     q,
@@ -557,10 +765,32 @@ export function QuizSession({
     shortAiResults,
   ]);
 
-  const answeredCount = useMemo(() => Object.keys(sessionAnswers).length, [sessionAnswers]);
+  const answeredCount = useMemo(() => {
+    if (isMockExam) {
+      return queue.filter((item) => {
+        if (item.type === 'choice' || item.type === 'tf') {
+          return Object.prototype.hasOwnProperty.call(mockChoices, item.id) && mockChoices[item.id] !== undefined;
+        }
+        if (item.type === 'multi') return (multiDrafts[item.id]?.length ?? 0) > 0;
+        return (shortDrafts[item.id] ?? '').trim().length > 0;
+      }).length;
+    }
+    return Object.keys(sessionAnswers).length;
+  }, [isMockExam, mockChoices, multiDrafts, queue, sessionAnswers, shortDrafts]);
 
   const sheetItems = useMemo(() => {
     return queue.map((item, idx) => {
+      const flagged = isMockExam && flaggedMap[item.id] === true;
+      if (isMockExam) {
+        const answered =
+          item.type === 'choice' || item.type === 'tf'
+            ? Object.prototype.hasOwnProperty.call(mockChoices, item.id) && mockChoices[item.id] !== undefined
+            : item.type === 'multi'
+              ? (multiDrafts[item.id]?.length ?? 0) > 0
+              : (shortDrafts[item.id] ?? '').trim().length > 0;
+        const status: 'answered' | 'unanswered' = answered ? 'answered' : 'unanswered';
+        return { item, idx, status, starred: store.fav[item.id] === true, flagged };
+      }
       const rec = Object.prototype.hasOwnProperty.call(sessionAnswers, item.id)
         ? sessionAnswers[item.id]
         : undefined;
@@ -570,24 +800,30 @@ export function QuizSession({
           ? 'correct'
           : 'wrong';
       const starred = store.fav[item.id] === true;
-      return { item, idx, status, starred };
+      return { item, idx, status, starred, flagged: false };
     });
-  }, [queue, sessionAnswers, store.fav]);
+  }, [flaggedMap, isMockExam, mockChoices, multiDrafts, queue, sessionAnswers, shortDrafts, store.fav]);
 
   const sheetCounts = useMemo(() => {
     let unanswered = 0;
+    let answered = 0;
     let wrong = 0;
     let fav = 0;
+    let flagged = 0;
     for (const entry of sheetItems) {
       if (entry.status === 'unanswered') unanswered += 1;
+      if (entry.status === 'answered') answered += 1;
       if (entry.status === 'wrong') wrong += 1;
       if (entry.starred) fav += 1;
+      if (entry.flagged) flagged += 1;
     }
     return {
       all: sheetItems.length,
       unanswered,
+      answered,
       wrong,
       fav,
+      flagged,
     };
   }, [sheetItems]);
 
@@ -595,7 +831,9 @@ export function QuizSession({
     if (sheetFilter === 'all') return sheetItems;
     return sheetItems.filter((entry) => {
       if (sheetFilter === 'unanswered') return entry.status === 'unanswered';
+      if (sheetFilter === 'answered') return entry.status === 'answered';
       if (sheetFilter === 'wrong') return entry.status === 'wrong';
+      if (sheetFilter === 'flagged') return entry.flagged;
       return entry.starred;
     });
   }, [sheetFilter, sheetItems]);
@@ -623,21 +861,23 @@ export function QuizSession({
     ? isGraded && Boolean(currentRecord)
     : isRevealed || (isShortAiMode && Boolean(shortAiResults[q.id]));
 
+  const isFlagged = isMockExam && q ? flaggedMap[q.id] === true : false;
+  const effectiveIsGraded = isMockExam ? false : isGraded;
   const selectedMulti =
     q.type === 'multi'
-      ? isGraded && Array.isArray(currentRecord?.choice)
+      ? effectiveIsGraded && Array.isArray(currentRecord?.choice)
         ? currentRecord.choice
         : (multiDrafts[q.id] ?? [])
       : [];
   const selectedMultiSet = new Set(selectedMulti);
-  const multiSubmitDisabled = isGraded || selectedMulti.length === 0;
+  const multiSubmitDisabled = effectiveIsGraded || selectedMulti.length === 0;
   const shortSubmitDisabled = shortAiLoading || !(shortDrafts[q.id] ?? '').trim();
   const mobileSubmitDisabled = q.type === 'multi' ? multiSubmitDisabled : shortSubmitDisabled;
   const correctMultiSet =
     q.type === 'multi' && Array.isArray(q.answer) ? new Set<number>(q.answer) : new Set<number>();
 
   return (
-    <div className={`page-wrap page-wrap--session${tutor.drawerOpen ? ' has-drawer' : ''}`}>
+    <div className={`page-wrap page-wrap--session${!isMockExam && tutor.drawerOpen ? ' has-drawer' : ''}`}>
       <div className="session-topbar">
         <div className="session-topbar__row">
           <button
@@ -647,7 +887,7 @@ export function QuizSession({
             onClick={onExit}
           >
             <Icon name="arrowLeft" size={15} />
-            退出刷题
+            {isMockExam ? '退出考场' : isMockReview ? '返回诊断报告' : '退出刷题'}
           </button>
 
           <div className="session-topbar__center">
@@ -663,10 +903,27 @@ export function QuizSession({
           </div>
 
           <div className="session-topbar__right">
-            <span className="session-timer" aria-label="已用时">
-              <Icon name="clock" size={14} />
-              <span data-testid="quiz-timer">{formatElapsed(elapsedMs)}</span>
-            </span>
+            {isMockExam ? (
+              <span
+                className={`session-timer session-timer--countdown${
+                  countdownUrgency === 'warning'
+                    ? ' is-warning'
+                    : countdownUrgency === 'critical'
+                      ? ' is-critical'
+                      : ''
+                }`}
+                data-urgency={countdownUrgency}
+                aria-label="剩余时间"
+              >
+                <Icon name="clock" size={14} />
+                <span data-testid="quiz-timer">{formatCountdown(remainingMockMs)}</span>
+              </span>
+            ) : (
+              <span className="session-timer" aria-label="已用时">
+                <Icon name="clock" size={14} />
+                <span data-testid="quiz-timer">{formatElapsed(elapsedMs)}</span>
+              </span>
+            )}
             <button
               type="button"
               data-testid="btn-toggle-sheet"
@@ -693,7 +950,7 @@ export function QuizSession({
         </div>
       </div>
 
-      <div className={`workspace-layout${tutor.drawerOpen ? ' has-drawer' : ''}`}>
+      <div className={`workspace-layout${!isMockExam && tutor.drawerOpen ? ' has-drawer' : ''}`}>
         <div className="workspace-main">
           <motion.article key={q.id} className="question-card"
             initial={reducedMotion ? false : { opacity: 0.65, y: 4 }}
@@ -718,16 +975,30 @@ export function QuizSession({
                 )}
               </div>
 
-              <button
-                type="button"
-                data-testid="btn-star"
-                className={`btn-star${isFav ? ' is-starred' : ''}`}
-                aria-pressed={isFav ? 'true' : 'false'}
-                onClick={() => actions.toggleFav(q.id)}
-              >
-                <Icon name={isFav ? 'starFill' : 'star'} size={15} />
-                <span>{isFav ? '已收藏' : '收藏'}</span>
-              </button>
+              <div className="question-card__actions">
+                {isMockExam && (
+                  <button
+                    type="button"
+                    data-testid="btn-flag-uncertain"
+                    className={`btn-flag${isFlagged ? ' is-flagged' : ''}`}
+                    aria-pressed={isFlagged ? 'true' : 'false'}
+                    onClick={handleToggleFlag}
+                  >
+                    <FlagIcon size={15} />
+                    <span>{isFlagged ? '已标存疑' : '标记存疑'}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="btn-star"
+                  className={`btn-star${isFav ? ' is-starred' : ''}`}
+                  aria-pressed={isFav ? 'true' : 'false'}
+                  onClick={() => actions.toggleFav(q.id)}
+                >
+                  <Icon name={isFav ? 'starFill' : 'star'} size={15} />
+                  <span>{isFav ? '已收藏' : '收藏'}</span>
+                </button>
+              </div>
             </div>
 
             <div data-testid="q-stem" className="question-stem">
@@ -737,10 +1008,12 @@ export function QuizSession({
             {q.type === 'choice' && (
               <div className="option-list" role="group" aria-label="单选题选项">
                 {(q.options ?? []).map((optText, idx) => {
-                  const isCorrectOption = isGraded && q.answer === idx;
+                  const isCorrectOption = !isMockExam && isGraded && q.answer === idx;
                   const isUserWrong =
-                    isGraded && currentRecord?.choice === idx && q.answer !== idx;
-                  const isUserPicked = currentRecord?.choice === idx;
+                    !isMockExam && isGraded && currentRecord?.choice === idx && q.answer !== idx;
+                  const isUserPicked = isMockExam
+                    ? mockChoices[q.id] === idx
+                    : currentRecord?.choice === idx;
                   const stateCls = isCorrectOption
                     ? ' is-correct'
                     : isUserWrong
@@ -753,11 +1026,11 @@ export function QuizSession({
                       key={idx}
                       type="button"
                       data-testid={`quiz-option-${idx}`}
-                      disabled={isGraded}
+                      disabled={!isMockExam && isGraded}
                       className={`option-btn${stateCls}`}
                       initial={false}
-                      whileTap={!isGraded && !reducedMotion ? { scale: 0.985 } : undefined}
-                      animate={{ x: !reducedMotion && (isUserWrong) ? [0, -5, 5, -3, 3, 0] : 0 }}
+                      whileTap={(!isMockExam && isGraded) || reducedMotion ? undefined : { scale: 0.985 }}
+                      animate={{ x: !reducedMotion && isUserWrong ? [0, -5, 5, -3, 3, 0] : 0 }}
                       transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                       onClick={() => handleChoicePick(idx)}
                     >
@@ -767,7 +1040,7 @@ export function QuizSession({
                       <span className="option-btn__text">
                         <RichContent inline content={optText} />
                       </span>
-                      {isGraded && (isCorrectOption || isUserWrong) && (
+                      {!isMockExam && isGraded && (isCorrectOption || isUserWrong) && (
                         <motion.span className="option-btn__mark" aria-hidden="true" initial={reducedMotion ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING_SNAPPY}>
                           <Icon
                             name={isCorrectOption ? 'check' : 'x'}
@@ -790,7 +1063,7 @@ export function QuizSession({
                     const shouldPick = correctMultiSet.has(idx);
                     let stateCls = '';
                     let markText = '';
-                    if (!isGraded) {
+                    if (isMockExam || !isGraded) {
                       if (picked) stateCls = ' is-selected';
                     } else if (shouldPick && picked) {
                       stateCls = ' is-correct';
@@ -808,10 +1081,10 @@ export function QuizSession({
                         type="button"
                         data-testid={`quiz-option-${idx}`}
                         aria-pressed={picked ? 'true' : 'false'}
-                        disabled={isGraded}
+                        disabled={!isMockExam && isGraded}
                         className={`option-btn option-btn--multi${stateCls}`}
                         initial={false}
-                        whileTap={!isGraded && !reducedMotion ? { scale: 0.985 } : undefined}
+                        whileTap={(!isMockExam && isGraded) || reducedMotion ? undefined : { scale: 0.985 }}
                         animate={{ x: !reducedMotion && stateCls === ' is-wrong' ? [0, -5, 5, -3, 3, 0] : 0 }}
                         transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                         onClick={() => handleMultiToggle(idx)}
@@ -822,7 +1095,7 @@ export function QuizSession({
                         <span className="option-btn__text">
                           <RichContent inline content={optText} />
                         </span>
-                        {!isGraded ? (
+                        {isMockExam || !isGraded ? (
                           <span
                             className={`option-btn__check${picked ? ' is-checked' : ''}`}
                             aria-hidden="true"
@@ -841,44 +1114,53 @@ export function QuizSession({
                   })}
                 </div>
 
-                <div className="multi-submit-row">
-                  <motion.button
-                    type="button"
-                    data-testid="btn-submit-multi"
-                    className="btn btn--primary"
-                    disabled={multiSubmitDisabled}
-                    whileTap={multiSubmitDisabled ? undefined : primaryTap}
-                    transition={SPRING_TACTILE}
-                    onClick={handleSubmitMulti}
-                  >
-                    <Icon name="checkSquare" size={16} />
-                    确认提交
-                    {!isGraded && selectedMulti.length > 0 ? `（已选 ${selectedMulti.length} 项）` : ''}
-                  </motion.button>
-                  {!isGraded && (
-                    <span className="multi-hint">可多选，选齐全部正确项后点击“确认提交”判分</span>
-                  )}
-                </div>
+                {!isMockExam && (
+                  <div className="multi-submit-row">
+                    <motion.button
+                      type="button"
+                      data-testid="btn-submit-multi"
+                      className="btn btn--primary"
+                      disabled={multiSubmitDisabled}
+                      whileTap={multiSubmitDisabled ? undefined : primaryTap}
+                      transition={SPRING_TACTILE}
+                      onClick={handleSubmitMulti}
+                    >
+                      <Icon name="checkSquare" size={16} />
+                      确认提交
+                      {!isGraded && selectedMulti.length > 0 ? `（已选 ${selectedMulti.length} 项）` : ''}
+                    </motion.button>
+                    {!isGraded && (
+                      <span className="multi-hint">可多选，选齐全部正确项后点击“确认提交”判分</span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
             {q.type === 'tf' && (
               <div className="tf-grid" role="group" aria-label="判断题选项">
                 {([true, false] as const).map((val) => {
-                  const isCorrectVal = isGraded && q.answer === val;
+                  const isCorrectVal = !isMockExam && isGraded && q.answer === val;
                   const isWrongVal =
-                    isGraded && currentRecord?.choice === val && q.answer !== val;
-                  const stateCls = isCorrectVal ? ' is-correct' : isWrongVal ? ' is-wrong' : '';
+                    !isMockExam && isGraded && currentRecord?.choice === val && q.answer !== val;
+                  const isMockPicked = isMockExam && mockChoices[q.id] === val;
+                  const stateCls = isCorrectVal
+                    ? ' is-correct'
+                    : isWrongVal
+                      ? ' is-wrong'
+                      : isMockPicked
+                        ? ' is-selected'
+                        : '';
                   return (
                     <motion.button
                       key={String(val)}
                       type="button"
                       data-testid={val ? 'tf-btn-true' : 'tf-btn-false'}
-                      disabled={isGraded}
+                      disabled={!isMockExam && isGraded}
                       className={`tf-btn${stateCls}`}
                       initial={false}
-                      whileTap={!isGraded && !reducedMotion ? { scale: 0.985 } : undefined}
-                      animate={{ x: !reducedMotion && (isWrongVal) ? [0, -5, 5, -3, 3, 0] : 0 }}
+                      whileTap={(!isMockExam && isGraded) || reducedMotion ? undefined : { scale: 0.985 }}
+                      animate={{ x: !reducedMotion && isWrongVal ? [0, -5, 5, -3, 3, 0] : 0 }}
                       transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                       onClick={() => handleTfPick(val)}
                     >
@@ -894,7 +1176,24 @@ export function QuizSession({
               </div>
             )}
 
-            {!isObjectiveQuestion(q.type) && (
+            {!isObjectiveQuestion(q.type) && isMockExam && (
+              <div className="subjective-block">
+                <textarea
+                  data-testid="mock-subjective-textarea"
+                  className="short-ai-textarea"
+                  aria-label="模拟考主观题作答区"
+                  rows={5}
+                  placeholder="考场作答区：可在此梳理核心要点，交卷后可在错题复盘中对照参考答案与解析..."
+                  value={shortDrafts[q.id] ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setShortDrafts((prev) => ({ ...prev, [q.id]: val }));
+                  }}
+                />
+              </div>
+            )}
+
+            {!isObjectiveQuestion(q.type) && !isMockExam && (
               <div className="subjective-block">
                 <div className="short-mode-bar" role="group" aria-label="简答题作答模式">
                   <button
@@ -1065,13 +1364,16 @@ export function QuizSession({
               上一题
             </button>
 
-            <span className="shortcut-hint">
-              <kbd>←</kbd> / <kbd>→</kbd> 切题 · <kbd>1–4</kbd> / <kbd>A–D</kbd> 选项 ·{' '}
-              <kbd>1</kbd> / <kbd>0</kbd> 判断 · <kbd>Enter</kbd> 提交 / 下一题
-            </span>
+            {!isMockExam && (
+              <span className="shortcut-hint">
+                <kbd>←</kbd> / <kbd>→</kbd> 切题 · <kbd>1–4</kbd> / <kbd>A–D</kbd> 选项 ·{' '}
+                <kbd>1</kbd> / <kbd>0</kbd> 判断 · <kbd>Enter</kbd> 提交 / 下一题
+              </span>
+            )}
 
-            {((q.type === 'multi' && !isGraded) ||
-              (!isObjectiveQuestion(q.type) && isShortAiMode && !shortAiResults[q.id])) && (
+            {!isMockExam &&
+              ((q.type === 'multi' && !isGraded) ||
+                (!isObjectiveQuestion(q.type) && isShortAiMode && !shortAiResults[q.id])) && (
               <motion.button
                 type="button"
                 data-testid="mobile-btn-submit"
@@ -1093,11 +1395,18 @@ export function QuizSession({
               className="btn btn--primary"
               onClick={handleNext}
             >
-              {isLast ? '完成交卷' : '下一题'}
+              {isLast
+                ? isMockExam
+                  ? '交卷'
+                  : isMockReview
+                    ? '完成复盘'
+                    : '完成交卷'
+                : '下一题'}
               <Icon name="arrowRight" size={16} />
             </motion.button>
           </div>
 
+          {!isMockExam && (
           <section
             className={`question-card answer-analysis-card${hasAnswerAnalysisContent ? '' : ' answer-analysis-card--empty'}`}
             aria-label="答案解析与 AI 助教"
@@ -1286,6 +1595,7 @@ export function QuizSession({
               <AiTutorInlinePanel tutor={tutor} />
             </FluidExpand>
           </section>
+          )}
 
           {sheetOpen && (
             <section
@@ -1297,20 +1607,36 @@ export function QuizSession({
               <div className="answer-sheet-card__head">
                 <h3 className="answer-sheet-card__title">答题卡速跳</h3>
                 <div className="answer-sheet-legend">
-                  <span className="legend-item legend-item--ok">已掌握/正确</span>
-                  <span className="legend-item legend-item--bad">需巩固/答错</span>
-                  <span className="legend-item legend-item--none">未作答</span>
+                  {isMockExam ? (
+                    <>
+                      <span className="legend-item legend-item--answered">已作答</span>
+                      <span className="legend-item legend-item--flagged">存疑</span>
+                      <span className="legend-item legend-item--none">未作答</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="legend-item legend-item--ok">已掌握/正确</span>
+                      <span className="legend-item legend-item--bad">需巩固/答错</span>
+                      <span className="legend-item legend-item--none">未作答</span>
+                    </>
+                  )}
                 </div>
               </div>
 
               <div className="sheet-filter-bar" role="group" aria-label="答题卡筛选">
-                {(
-                  [
-                    { key: 'all', label: `全部 (${sheetCounts.all})` },
-                    { key: 'unanswered', label: `未做 (${sheetCounts.unanswered})` },
-                    { key: 'wrong', label: `错题 (${sheetCounts.wrong})` },
-                    { key: 'fav', label: `收藏 (${sheetCounts.fav})` },
-                  ] as const
+                {(isMockExam
+                  ? ([
+                      { key: 'all', label: `全部 (${sheetCounts.all})` },
+                      { key: 'unanswered', label: `未做 (${sheetCounts.unanswered})` },
+                      { key: 'flagged', label: `存疑 (${sheetCounts.flagged})` },
+                      { key: 'answered', label: `已答 (${sheetCounts.answered})` },
+                    ] as const)
+                  : ([
+                      { key: 'all', label: `全部 (${sheetCounts.all})` },
+                      { key: 'unanswered', label: `未做 (${sheetCounts.unanswered})` },
+                      { key: 'wrong', label: `错题 (${sheetCounts.wrong})` },
+                      { key: 'fav', label: `收藏 (${sheetCounts.fav})` },
+                    ] as const)
                 ).map((item) => (
                   <button
                     key={item.key}
@@ -1329,7 +1655,7 @@ export function QuizSession({
                 <div className="sheet-empty-hint">当前筛选条件下暂无题目</div>
               ) : (
                 <div className="answer-sheet-grid">
-                  {filteredSheetItems.map(({ item, idx, status, starred }) => {
+                  {filteredSheetItems.map(({ item, idx, status, starred, flagged }) => {
                     const isCurrent = idx === safeIndex;
                     return (
                       <button
@@ -1338,8 +1664,9 @@ export function QuizSession({
                         data-testid={`sheet-item-${idx}`}
                         data-status={status}
                         data-fav={starred ? 'true' : 'false'}
+                        data-flagged={flagged ? 'true' : 'false'}
                         aria-current={isCurrent ? 'step' : undefined}
-                        className={`sheet-btn sheet-btn--${status}${starred ? ' is-fav' : ''}${isCurrent ? ' is-current' : ''}`}
+                        className={`sheet-btn sheet-btn--${status}${starred ? ' is-fav' : ''}${flagged ? ' is-flagged' : ''}${isCurrent ? ' is-current' : ''}`}
                         onClick={() => { navigationIndex.current = idx; setCurrentIndex(idx); }}
                       >
                         {idx + 1}
@@ -1352,22 +1679,78 @@ export function QuizSession({
               <div className="answer-sheet-card__foot">
                 <span className="answer-sheet-card__summary">
                   已作答 {answeredCount} / {total} 题
+                  {isMockExam && sheetCounts.flagged > 0 ? ` · 存疑 ${sheetCounts.flagged} 题` : ''}
                 </span>
                 <button
                   type="button"
                   data-testid="btn-finish"
                   className="btn btn--ghost btn--sm"
-                  onClick={() => finishSession(sessionAnswers, sessionMastery)}
+                  onClick={() => {
+                    if (isMockExam) {
+                      requestFinishMockExam();
+                    } else if (isMockReview) {
+                      onExit();
+                    } else {
+                      finishSession(sessionAnswers, sessionMastery);
+                    }
+                  }}
                 >
-                  提前交卷 · 查看成绩
+                  {isMockExam ? '交卷 · 生成诊断报告' : isMockReview ? '完成复盘' : '提前交卷 · 查看成绩'}
                 </button>
               </div>
             </section>
           )}
         </div>
 
-        <AiExplainDrawer tutor={tutor} />
+        {!isMockExam && <AiExplainDrawer tutor={tutor} />}
       </div>
+
+      <FluidModal
+        open={confirmSubmitOpen}
+        className="mock-modal-backdrop"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setConfirmSubmitOpen(false);
+        }}
+      >
+        <FluidModalSurface
+          ref={confirmModalRef}
+          tabIndex={-1}
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="mock-submit-confirm-title"
+          data-testid="mock-submit-confirm-modal"
+          className="mock-modal mock-modal--confirm"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div className="mock-modal__warn-icon">
+            <Icon name="alertTriangle" size={24} />
+          </div>
+          <h2 id="mock-submit-confirm-title" className="mock-modal__title">
+            确认提前交卷？
+          </h2>
+          <p className="mock-modal__desc" data-testid="mock-submit-confirm-desc">
+            还有 {sheetCounts.unanswered} 题未作答、{sheetCounts.flagged} 题标记存疑，确定交卷？
+          </p>
+          <div className="mock-modal__actions">
+            <button
+              type="button"
+              data-testid="mock-submit-cancel"
+              className="btn btn--ghost"
+              onClick={() => setConfirmSubmitOpen(false)}
+            >
+              继续作答
+            </button>
+            <button
+              type="button"
+              data-testid="mock-submit-confirm"
+              className="btn btn--primary"
+              onClick={() => submitMockExam(false)}
+            >
+              确认交卷
+            </button>
+          </div>
+        </FluidModalSurface>
+      </FluidModal>
     </div>
   );
 }

@@ -224,10 +224,17 @@ export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAb
       <fieldset>
         <legend>整理产物</legend>
         <label className="material-option"><input type="checkbox" checked={quiz} onChange={(event) => setQuiz(event.target.checked)} />整理为刷题题库</label>
-        {quiz && <div className="material-modes" role="group" aria-label="题库整理方式">
-          <label><input name="material-mode" type="radio" checked={mode === 'extract'} onChange={() => setMode('extract')} />提取原题</label>
-          <label><input name="material-mode" type="radio" checked={mode === 'generate'} onChange={() => setMode('generate')} />按讲义出题</label>
-        </div>}
+        {quiz && (
+          <>
+            <div className="material-modes" role="group" aria-label="题库整理方式">
+              <label><input name="material-mode" type="radio" checked={mode === 'extract'} onChange={() => setMode('extract')} />提取原题</label>
+              <label><input name="material-mode" type="radio" checked={mode === 'generate'} onChange={() => setMode('generate')} />按讲义出题</label>
+            </div>
+            <p className="material-mode-hint" data-testid="material-mode-hint">
+              资料含现成题目选「提取原题」，纯讲义 / PPT / 笔记选「按讲义出题」。
+            </p>
+          </>
+        )}
         <label className="material-option"><input type="checkbox" checked={notes} onChange={(event) => setNotes(event.target.checked)} />同时整理为知识点手册</label>
         {notes && quiz && <small>与题库共用章节目录，支持手册内一键刷本章题。</small>}
       </fieldset>
