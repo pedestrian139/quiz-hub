@@ -21,7 +21,11 @@ test.describe('Phase 6C-1: Mock Exam Mode & Import Hint', () => {
     for (const mode of ['light', 'dark'] as const) {
       await switchThemeMode(page, mode);
       await openQuizImportWorkbench(page);
-      await page.getByTestId('qi-tab-material').click();
+      await page.getByTestId('bank-import-file-input').setInputFiles({
+        name: 'hint-check.md',
+        mimeType: 'text/markdown',
+        buffer: Buffer.from('# 讲义\n知识点正文', 'utf-8'),
+      });
 
       const hint = page.getByTestId('material-mode-hint');
       await expect(hint).toBeVisible();

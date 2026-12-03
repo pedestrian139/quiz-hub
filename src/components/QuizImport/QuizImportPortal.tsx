@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { usePracticeScope } from '../../hooks/practiceScope';
 import { buildQuestionContentToken } from '../../core/bankDedup';
 import { computeHomeStats } from '../../core/quizEngine';
+import { materialTaskPersistence } from '../../features/material-import/storage/taskPersistence';
 import { safeConfirm } from '../../pages/quizTypes';
 import type { QuestionType } from '../../types/quiz';
 import { computeV1BankCounts } from '../../utils/bankCatalog';
@@ -10,15 +11,22 @@ import {
   type ImportModalTab,
 } from '../../utils/BankLibraryContext';
 import { exportBankSharePackage } from '../../utils/bankDb';
-import { appendDraftsToBank } from '../../utils/importers';
-import { BUILTIN_AI_BANK_ID, type BankRecord } from '../../utils/quizImportTypes';
+import {
+  appendDraftsToBank,
+  downloadExcelTemplate,
+  downloadTxtTemplate,
+} from '../../utils/importers';
+import { type BankRecord } from '../../utils/quizImportTypes';
 import { useBankLibrary, type BankLibraryApi } from '../../utils/useBankLibrary';
 import { CustomBankPractice } from './CustomBankPractice';
+import { classifyImportIntent, UNIFIED_IMPORT_ACCEPT } from './importRouting';
 import { ImportWorkbench } from './ImportWorkbench';
 import { FluidModal, FluidModalSurface, FluidSegment, FluidSegmented, useModalFocus } from '../motion';
+import { Icon } from '../ui/Icons';
 import './QuizImport.css';
 
-type PortalTab = ImportModalTab | 'material';
+type PortalTab = 'import' | 'banks';
+type ImportStage = 'hub' | 'structured' | 'ai_material';
 const MaterialImportPanel = lazy(() => import('./MaterialImportPanel').then((module) => ({ default: module.MaterialImportPanel })));
 
 interface MaterialPortalProps {
@@ -52,7 +60,7 @@ interface QuizImportPortalInnerProps extends MaterialPortalProps {
   library: BankLibraryApi;
   open: boolean;
   setOpen: (open: boolean) => void;
-  initialTab: PortalTab;
+  initialTab: ImportModalTab;
   onOpenDefault?: () => void;
   hideLauncher?: boolean;
 }
@@ -72,7 +80,17 @@ function QuizImportPortalInner({
 }: QuizImportPortalInnerProps) {
   const scope = usePracticeScope();
   const dialogRef = useModalFocus(open);
-  const [tab, setTab] = useState<PortalTab>(initialTab);
+  const [tab, setTab] = useState<PortalTab>(() => (initialTab === 'import' ? 'import' : 'banks'));
+  const [practiceBankId, setPracticeBankId] = useState<string | null>(null);
+  const [importStage, setImportStage] = useState<ImportStage>('hub');
+  const [hubInputMode, setHubInputMode] = useState<'file' | 'paste'>('file');
+  const [hubPasteText, setHubPasteText] = useState('');
+  const [hubDragging, setHubDragging] = useState(false);
+  const [hubPasteDragging, setHubPasteDragging] = useState(false);
+  const [routedFiles, setRoutedFiles] = useState<File[]>([]);
+  const [routedPaste, setRoutedPaste] = useState<{ text: string; autoParse: boolean } | null>(null);
+  const [routeRunKey, setRouteRunKey] = useState(0);
+  const unifiedFileInputRef = useRef<HTMLInputElement | null>(null);
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'success' | 'error' } | null>(
     null,
   );
@@ -91,11 +109,65 @@ function QuizImportPortalInner({
     setToast({ msg, tone });
   };
 
+  const resetToUnifiedHub = () => {
+    setImportStage('hub');
+    setHubInputMode('file');
+    setHubPasteText('');
+    setHubDragging(false);
+    setHubPasteDragging(false);
+    setRoutedFiles([]);
+    setRoutedPaste(null);
+  };
+
   useEffect(() => {
-    if (open) {
-      setTab(materialRequest ? 'material' : initialTab);
+    if (!open) {
+      setPracticeBankId(null);
+      resetToUnifiedHub();
+      return;
     }
-  }, [open, initialTab, materialRequest]);
+
+    if (materialRequest) {
+      setTab('import');
+      setPracticeBankId(null);
+      onMaterialEnter?.();
+      setImportStage('ai_material');
+      return;
+    }
+
+    if (initialTab === 'banks') {
+      setTab('banks');
+      setPracticeBankId(null);
+      return;
+    }
+
+    if (initialTab === 'practice') {
+      const firstCustom =
+        library.activeBank && !library.activeBank.builtin
+          ? library.activeBank
+          : (library.banks.find((b) => !b.builtin) ?? null);
+      setTab('banks');
+      setPracticeBankId(firstCustom?.id ?? null);
+      return;
+    }
+
+    setTab('import');
+    setPracticeBankId(null);
+    let cancelled = false;
+    void materialTaskPersistence
+      .load(scope)
+      .then((task) => {
+        if (!cancelled && task) {
+          onMaterialEnter?.();
+          setImportStage('ai_material');
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // Intentionally keyed to modal open / requested tab / scope rather than library array mutations.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialTab, materialRequest, scope]);
 
   useEffect(() => {
     if (!open) return;
@@ -125,10 +197,49 @@ function QuizImportPortalInner({
   }, [toast]);
 
   const customBanks = library.banks.filter((b) => !b.builtin);
-  const selectedPracticeBank =
-    library.activeBank && !library.activeBank.builtin
-      ? library.activeBank
-      : (customBanks[0] ?? null);
+  const detailPracticeBank = practiceBankId
+    ? (library.banks.find((b) => b.id === practiceBankId) ?? null)
+    : null;
+
+  const routeFiles = (selected: readonly File[]) => {
+    if (selected.length === 0) return;
+    const files = Array.from(selected);
+    const decision = classifyImportIntent({ files });
+    setRouteRunKey((prev) => prev + 1);
+    setRoutedFiles(files);
+    setRoutedPaste(null);
+    if (decision.route === 'structured') {
+      setImportStage('structured');
+    } else {
+      onMaterialEnter?.();
+      setImportStage('ai_material');
+    }
+  };
+
+  const routePastedContent = (rawText: string) => {
+    const decision = classifyImportIntent({ text: rawText });
+    setRouteRunKey((prev) => prev + 1);
+    if (decision.route === 'structured') {
+      setRoutedFiles([]);
+      setRoutedPaste({ text: rawText, autoParse: true });
+      setImportStage('structured');
+      return;
+    }
+    const virtualFile = new File([rawText], '粘贴复习资料.txt', {
+      type: 'text/plain;charset=utf-8',
+    });
+    onMaterialEnter?.();
+    setRoutedFiles([virtualFile]);
+    setRoutedPaste(null);
+    setImportStage('ai_material');
+  };
+
+  const routeDirectStructuredPaste = (rawText: string) => {
+    setRouteRunKey((prev) => prev + 1);
+    setRoutedFiles([]);
+    setRoutedPaste({ text: rawText, autoParse: true });
+    setImportStage('structured');
+  };
 
   const handleCreateEmptyOrStarter = async () => {
     const trimmedName = newName.trim();
@@ -258,24 +369,13 @@ function QuizImportPortalInner({
                 aria-selected={tab === 'import'}
                 data-testid="qi-tab-import"
                 className={`qi-tab fluid-segment-host${tab === 'import' ? ' is-active' : ''}`}
-                onClick={() => setTab('import')}
-              >
-                {tab === 'import' && <FluidSegment layoutId="quiz-import-pill" />}
-                导入 / AI 洗题
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab === 'material'}
-                data-testid="qi-tab-material"
-                className={`qi-tab fluid-segment-host${tab === 'material' ? ' is-active' : ''}`}
                 onClick={() => {
-                  onMaterialEnter?.();
-                  setTab('material');
+                  setTab('import');
+                  setPracticeBankId(null);
                 }}
               >
-                {tab === 'material' && <FluidSegment layoutId="quiz-import-pill" />}
-                全格式资料 AI 整理
+                {tab === 'import' && <FluidSegment layoutId="quiz-import-pill" />}
+                导入与整理
               </button>
               <button
                 type="button"
@@ -283,28 +383,18 @@ function QuizImportPortalInner({
                 aria-selected={tab === 'banks'}
                 data-testid="qi-tab-banks"
                 className={`qi-tab fluid-segment-host${tab === 'banks' ? ' is-active' : ''}`}
-                onClick={() => setTab('banks')}
+                onClick={() => {
+                  setTab('banks');
+                  setPracticeBankId(null);
+                }}
               >
                 {tab === 'banks' && <FluidSegment layoutId="quiz-import-pill" />}
                 我的题库 ({library.banks.length})
               </button>
-              {selectedPracticeBank && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'practice'}
-                  data-testid="qi-tab-practice"
-                  className={`qi-tab fluid-segment-host${tab === 'practice' ? ' is-active' : ''}`}
-                  onClick={() => setTab('practice')}
-                >
-                  {tab === 'practice' && <FluidSegment layoutId="quiz-import-pill" />}
-                  自定义题库刷题：{selectedPracticeBank.name}
-                </button>
-              )}
               </FluidSegmented>
             </div>
 
-            <div className={`qi-modal__body${tab === 'import' ? ' qi-modal__body--workbench' : ''}`}>
+            <div className={`qi-modal__body${tab === 'import' && importStage !== 'ai_material' ? ' qi-modal__body--workbench' : ''}`}>
               {toast && (
                 <div
                   role="status"
@@ -314,9 +404,204 @@ function QuizImportPortalInner({
                 </div>
               )}
 
-              {tab === 'import' && (
+              {tab === 'import' && importStage === 'hub' && (
+                <div className="qi-workbench qi-workbench--initial">
+                  <div className="qi-workbench__input qi-workbench__input--initial">
+                    <section className="qi-card qi-unified-hub" data-testid="unified-import-hub">
+                      <div className="qi-unified-hub__head">
+                        <div className="qi-unified-hub__titles">
+                          <h3 className="qi-unified-hub__title">
+                            {hubInputMode === 'file' ? '拖入文件，自动分流导入或 AI 整理' : '粘贴文本或题库 JSON'}
+                          </h3>
+                          <span className="qi-unified-hub__sub">
+                            {hubInputMode === 'file'
+                              ? '结构化题库 0 Token 本地秒导；讲义与多模态资料自动转入 AI 后台整理'
+                              : '标准题库 JSON 自动秒导预览，杂乱复习文本直接送入 AI 后台整理'}
+                          </span>
+                        </div>
+                        {hubInputMode === 'file' ? (
+                          <button
+                            type="button"
+                            data-testid="import-tab-paste"
+                            aria-pressed="false"
+                            className="qi-btn qi-btn--sm"
+                            onClick={() => setHubInputMode('paste')}
+                          >
+                            粘贴文本 / JSON
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid="import-tab-file"
+                            aria-pressed="false"
+                            className="qi-btn qi-btn--sm"
+                            onClick={() => setHubInputMode('file')}
+                          >
+                            返回拖拽上传
+                          </button>
+                        )}
+                      </div>
+
+                      {hubInputMode === 'file' ? (
+                        <div
+                          data-testid="unified-import-dropzone"
+                          className={`qi-dropzone qi-unified-dropzone${hubDragging ? ' is-dragging' : ''}`}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setHubDragging(true);
+                          }}
+                          onDragLeave={(e) => {
+                            const next = e.relatedTarget;
+                            if (!(next instanceof Node) || !e.currentTarget.contains(next)) {
+                              setHubDragging(false);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setHubDragging(false);
+                            const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+                            routeFiles(files);
+                          }}
+                        >
+                          <Icon name="upload" size={26} />
+                          <strong>拖拽或选择文件到此处</strong>
+                          <span className="qi-unified-dropzone__formats">
+                            支持 Excel / CSV / JSON（本地秒导）· PPT / PDF / Word / 图片 / TXT / Markdown（AI 智能整理）
+                          </span>
+                          <input
+                            ref={unifiedFileInputRef}
+                            data-testid="bank-import-file-input"
+                            type="file"
+                            accept={UNIFIED_IMPORT_ACCEPT}
+                            multiple
+                            style={{ display: 'none' }}
+                            onChange={(e) => {
+                              const files = e.target.files ? Array.from(e.target.files) : [];
+                              e.target.value = '';
+                              routeFiles(files);
+                            }}
+                          />
+                          <button
+                            type="button"
+                            data-testid="btn-pick-import-file"
+                            className="qi-btn qi-btn--primary"
+                            onClick={() => unifiedFileInputRef.current?.click()}
+                          >
+                            选择文件
+                          </button>
+                          <div className="qi-template-links">
+                            <span className="qi-template-links__label">标准模板：</span>
+                            <button
+                              type="button"
+                              data-testid="btn-download-xlsx-tpl"
+                              className="qi-text-link"
+                              onClick={() => {
+                                void downloadExcelTemplate().then(() => {
+                                  notify('已下载标准 Excel 导入模板（quizhub-template.xlsx）', 'success');
+                                });
+                              }}
+                            >
+                              下载 Excel 模板
+                            </button>
+                            <span className="qi-template-links__sep" aria-hidden="true">
+                              ·
+                            </span>
+                            <button
+                              type="button"
+                              data-testid="btn-download-txt-tpl"
+                              className="qi-text-link"
+                              onClick={() => {
+                                downloadTxtTemplate();
+                                notify('已下载标准 TXT 导入模板（quizhub-template.txt）', 'success');
+                              }}
+                            >
+                              下载 TXT 模板
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div
+                          className={`qi-field qi-paste-dropwrap qi-unified-paste${hubPasteDragging ? ' is-dragging' : ''}`}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setHubPasteDragging(true);
+                          }}
+                          onDragLeave={(e) => {
+                            const next = e.relatedTarget;
+                            if (!(next instanceof Node) || !e.currentTarget.contains(next)) {
+                              setHubPasteDragging(false);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setHubPasteDragging(false);
+                            const files = e.dataTransfer?.files ? Array.from(e.dataTransfer.files) : [];
+                            if (files.length > 0) {
+                              routeFiles(files);
+                              return;
+                            }
+                            const droppedText =
+                              e.dataTransfer?.getData('text/plain') || e.dataTransfer?.getData('text') || '';
+                            if (droppedText) {
+                              setHubPasteText(droppedText);
+                            }
+                          }}
+                        >
+                          <label className="qi-field__label" htmlFor="qi-hub-paste-area">
+                            粘贴题库 JSON 或复习文本内容
+                          </label>
+                          <textarea
+                            id="qi-hub-paste-area"
+                            data-testid="import-paste-textarea"
+                            className="qi-textarea"
+                            placeholder={`可粘贴标准题库 JSON（0 Token 秒导），或杂乱网页试题、讲义笔记（自动送入 AI 后台整理）`}
+                            value={hubPasteText}
+                            onChange={(e) => setHubPasteText(e.target.value)}
+                            onKeyDown={(e) => e.stopPropagation()}
+                          />
+                          <div className="qi-btn-group">
+                            <button
+                              type="button"
+                              data-testid="unified-paste-continue"
+                              className="qi-btn qi-btn--primary"
+                              disabled={!hubPasteText.trim()}
+                              onClick={() => routePastedContent(hubPasteText)}
+                            >
+                              识别并继续
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="btn-parse-paste"
+                              className="qi-btn"
+                              onClick={() => routeDirectStructuredPaste(hubPasteText)}
+                            >
+                              本地规则解析预览
+                            </button>
+                            {hubPasteText.length > 0 && (
+                              <button
+                                type="button"
+                                className="qi-btn qi-btn--sm"
+                                onClick={() => setHubPasteText('')}
+                              >
+                                清空
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </section>
+                  </div>
+                </div>
+              )}
+
+              {tab === 'import' && importStage === 'structured' && (
                 <ImportWorkbench
+                  key={routeRunKey}
                   existingBanks={library.switchableBanks}
+                  initialFiles={routedFiles}
+                  initialPasteText={routedPaste?.text}
+                  autoParsePaste={routedPaste?.autoParse}
+                  onReselect={resetToUnifiedHub}
                   notify={notify}
                   onUseExistingBank={async (bankId) => {
                     const target =
@@ -415,10 +700,13 @@ function QuizImportPortalInner({
                 />
               )}
 
-              {tab === 'material' && (
+              {tab === 'import' && importStage === 'ai_material' && (
                 <Suspense fallback={<p role="status">正在打开资料整理…</p>}>
                   <MaterialImportPanel
+                    key={routeRunKey}
                     scope={scope} apiReady={apiReady} library={library}
+                    initialFiles={routedFiles}
+                    onReselect={resetToUnifiedHub}
                     onMinimize={() => setOpen(false)}
                     onAbort={(taskId) => onMaterialAbort?.(taskId)}
                     onImported={(name) => {
@@ -430,7 +718,7 @@ function QuizImportPortalInner({
                 </Suspense>
               )}
 
-              {tab === 'banks' && (
+              {tab === 'banks' && !detailPracticeBank && (
                 <div className="qi-draft-list">
                   <div className="qi-toolbar">
                     <span style={{ fontSize: '13.5px', color: 'var(--apple-text-tertiary)' }}>
@@ -531,12 +819,25 @@ function QuizImportPortalInner({
                       const isActive = library.activeBankId === bank.id;
                       const isRenaming = renamingId === bank.id;
 
+                      const canPractice = bank.data.questions.length > 0;
+                      const enterBankPractice = async () => {
+                        if (!canPractice) return;
+                        await library.selectBank(bank.id);
+                        setPracticeBankId(bank.id);
+                      };
+
                       return (
                         <article
                           key={bank.id}
                           data-testid={`bank-card-${bank.id}`}
                           data-active={isActive ? 'true' : 'false'}
-                          className={`qi-bank-card${isActive ? ' is-active' : ''}`}
+                          className={`qi-bank-card${isActive ? ' is-active' : ''}${canPractice && !isRenaming ? ' qi-bank-card--clickable' : ''}`}
+                          onClick={(e) => {
+                            if (isRenaming || !canPractice) return;
+                            const target = e.target as HTMLElement | null;
+                            if (target?.closest('button, input, select, textarea, a, label')) return;
+                            void enterBankPractice();
+                          }}
                         >
                           <div className="qi-bank-card__head">
                             {isRenaming ? (
@@ -603,32 +904,15 @@ function QuizImportPortalInner({
                           </div>
 
                           <div className="qi-btn-group">
-                            {bank.id === BUILTIN_AI_BANK_ID ? (
-                              <button
-                                type="button"
-                                data-testid={`btn-switch-bank-${bank.id}`}
-                                className="qi-btn qi-btn--sm qi-btn--primary"
-                                onClick={async () => {
-                                  await library.selectBank(bank.id);
-                                  setOpen(false);
-                                }}
-                              >
-                                返回主页面刷此库
-                              </button>
-                            ) : (
                               <button
                                 type="button"
                                 data-testid={`btn-practice-bank-${bank.id}`}
                                 className="qi-btn qi-btn--sm qi-btn--primary"
-                                disabled={bank.data.questions.length === 0}
-                                onClick={async () => {
-                                  await library.selectBank(bank.id);
-                                  setTab('practice');
-                                }}
+                                disabled={!canPractice}
+                                onClick={() => void enterBankPractice()}
                               >
-                                {isActive ? '进入刷题' : '切换并刷题'}
+                                进入刷题
                               </button>
-                            )}
 
                             <button
                               type="button"
@@ -683,6 +967,7 @@ function QuizImportPortalInner({
                                         `确定要永久删除自定义题库《${bank.name}》及其独立答题记录吗？`,
                                       )
                                     ) {
+                                      if (practiceBankId === bank.id) setPracticeBankId(null);
                                       await library.deleteBank(bank.id);
                                       notify(`已删除题库《${bank.name}》`, 'info');
                                     }
@@ -700,20 +985,34 @@ function QuizImportPortalInner({
                 </div>
               )}
 
-              {tab === 'practice' && selectedPracticeBank && (
-                <CustomBankPractice
-                  key={selectedPracticeBank.id}
-                  bank={selectedPracticeBank}
-                  store={library.getProgressFor(selectedPracticeBank.id)}
-                  onUpdateStore={(fn) =>
-                    library.storeApiFor(selectedPracticeBank.id).update(fn)
-                  }
-                  onResetProgress={async () => {
-                    await library.clearBankProgress(selectedPracticeBank.id);
-                    notify(`已清空《${selectedPracticeBank.name}》独立刷题进度`, 'info');
-                  }}
-                  notify={notify}
-                />
+              {tab === 'banks' && detailPracticeBank && (
+                <div className="qi-draft-list" data-testid="my-banks-detail-subview">
+                  <div className="qi-subview-bar">
+                    <button
+                      type="button"
+                      data-testid="back-to-my-banks-btn"
+                      className="qi-btn qi-btn--sm qi-back-btn"
+                      onClick={() => setPracticeBankId(null)}
+                    >
+                      <Icon name="arrowLeft" size={15} />
+                      <span>返回我的题库</span>
+                    </button>
+                    <span className="qi-subview-bar__label">{detailPracticeBank.name}</span>
+                  </div>
+                  <CustomBankPractice
+                    key={detailPracticeBank.id}
+                    bank={detailPracticeBank}
+                    store={library.getProgressFor(detailPracticeBank.id)}
+                    onUpdateStore={(fn) =>
+                      library.storeApiFor(detailPracticeBank.id).update(fn)
+                    }
+                    onResetProgress={async () => {
+                      await library.clearBankProgress(detailPracticeBank.id);
+                      notify(`已清空《${detailPracticeBank.name}》独立刷题进度`, 'info');
+                    }}
+                    notify={notify}
+                  />
+                </div>
               )}
             </div>
           </FluidModalSurface>

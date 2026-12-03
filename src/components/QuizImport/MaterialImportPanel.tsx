@@ -27,10 +27,12 @@ function fileSize(size: number) {
   return `${(size / 1024 ** 2).toFixed(1)} MB`;
 }
 
-export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAbort, onImported }: {
+export function MaterialImportPanel({ scope, apiReady, library, initialFiles, onReselect, onMinimize, onAbort, onImported }: {
   scope: PracticeScope;
   apiReady: boolean;
   library: BankLibraryApi;
+  initialFiles?: readonly File[];
+  onReselect?: () => void;
   onMinimize: () => void;
   onAbort: (taskId: string) => void;
   onImported: (name: string) => void;
@@ -47,13 +49,14 @@ export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAb
   const [starting, setStarting] = useState(false);
   const activeParsers = useRef(new Map<string, AbortController>());
   const parseQueue = useRef(Promise.resolve());
+  const consumedInitialRef = useRef<readonly File[] | null>(null);
 
   useEffect(() => {
     const controllers = activeParsers.current;
     return () => { for (const controller of controllers.values()) controller.abort(); };
   }, []);
 
-  function addFiles(list: FileList | null) {
+  function addFiles(list: FileList | readonly File[] | null) {
     if (!list?.length) return;
     setError('');
     const added = Array.from(list, (file) => ({ file, id: crypto.randomUUID() }));
@@ -89,6 +92,25 @@ export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAb
   const pending = files.some(({ parsed, error: fileError }) => !parsed && !fileError);
   const taskTitle = title.trim() || materials[0]?.fileName.replace(/\.[^.]+$/, '') || '复习资料';
   const status = snapshot?.status;
+  const hasActiveTask = Boolean(
+    snapshot &&
+      snapshot.taskId &&
+      (status === 'running' ||
+        status === 'completed' ||
+        status === 'aborted' ||
+        status === 'paused_error' ||
+        status === 'interrupted' ||
+        status === 'ready'),
+  );
+
+  useEffect(() => {
+    if (!initialFiles?.length || hasActiveTask || consumedInitialRef.current === initialFiles) {
+      return;
+    }
+    consumedInitialRef.current = initialFiles;
+    addFiles(initialFiles);
+  }, [hasActiveTask, initialFiles]);
+
   const result = snapshot?.taskId && status !== 'ready' && status !== 'running' ? materialImportStore.getResult() : {};
   const scanning = materials.some(({ warnings }) => warnings.includes('scanned_pdf_detected'));
 
@@ -180,7 +202,27 @@ export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAb
 
   return (
     <form className="material-workbench" onSubmit={(event) => { void start(event); }} data-testid="material-import-panel">
-      <h3>全格式资料 AI 整理</h3>
+      <div className="material-workbench__head">
+        {onReselect && (
+          <button
+            type="button"
+            data-testid="import-reselect-btn"
+            className="qi-btn qi-btn--sm qi-back-btn"
+            disabled={starting}
+            onClick={() => {
+              for (const controller of activeParsers.current.values()) controller.abort();
+              activeParsers.current.clear();
+              setFiles([]);
+              setError('');
+              onReselect();
+            }}
+          >
+            <Icon name="arrowLeft" size={15} />
+            <span>重新选择文件</span>
+          </button>
+        )}
+        <h3>全格式资料 AI 整理</h3>
+      </div>
       <div className="material-dropzone" data-dragging={dragOver || undefined}
         onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
         onDragLeave={(event) => {
