@@ -30,15 +30,16 @@ import { useSpotlightShortcut } from './components/Search/useSpotlightShortcut';
 import { AnimatePresence, MotionConfig } from 'motion/react';
 import { ClearProgressModal } from './components/Sidebar/ClearProgressModal';
 import { usePracticeScope } from './hooks/practiceScope';
+import { materialTaskPersistence } from './features/material-import/storage/taskPersistence';
 import {
+  isApiConfigReady,
   loadApiConfig,
   OPEN_API_SETTINGS_EVENT,
   requestOpenApiSettings,
   subscribeApiConfig,
   type ApiConfig,
-} from './services';
+} from './services/apiConfig';
 import { Icon } from './components/Icons';
-import { RichContent } from './components/RichContent';
 import { pageForRoute, useViewHistory } from './hooks/useViewHistory';
 import type { Route } from './router/useHashRoute';
 import { HubPage } from './pages/HubPage';
@@ -54,11 +55,16 @@ import {
 
 const QuizImportPortal = lazy(() => import('./components/QuizImport/QuizImportPortal').then((module) => ({ default: module.QuizImportPortal })));
 const StudyNotesView = lazy(() => import('./features/study-notes/StudyNotesView').then((module) => ({ default: module.StudyNotesView })));
+const GlobalMaterialImport = lazy(() => import('./features/material-import/components/GlobalMaterialImport').then((module) => ({ default: module.GlobalMaterialImport })));
+const MaterialChapterLinks = lazy(() => import('./features/material-import/components/MaterialChapterLinks').then((module) => ({ default: module.MaterialChapterLinks })));
 
 const QuizSession = lazy(() => import('./pages/QuizSession').then((module) => ({ default: module.QuizSession })));
 const ApiSettingsModal = lazy(() => import('./components/ApiSettings/ApiSettingsModal').then((module) => ({ default: module.ApiSettingsModal })));
 const SpotlightSearchModal = lazy(() => import('./components/Search/SpotlightSearchModal').then((module) => ({ default: module.SpotlightSearchModal })));
 const RightSidebar = lazy(() => import('./components/Sidebar/RightSidebar').then((module) => ({ default: module.RightSidebar })));
+const RichContent = lazy(() => import('./components/RichContent').then((module) => ({ default: module.RichContent })));
+
+let materialRuntimeActivated = false;
 
 function useOverlayMount(open: boolean): boolean {
   const [mounted, setMounted] = useState(open);
@@ -521,12 +527,36 @@ function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [clearTarget, setClearTarget] = useState<{ id: string; name: string } | null>(null);
   const [apiModalOpen, setApiModalOpen] = useState(false);
+  const [materialRequest, setMaterialRequest] = useState(0);
+  const [materialAbort, setMaterialAbort] = useState<string | null>(null);
+  const [renderMaterialRuntime, setRenderMaterialRuntime] = useState(() => materialRuntimeActivated);
   const renderSidebar = useOverlayMount(sidebarOpen);
   const renderApiModal = useOverlayMount(apiModalOpen);
   const renderImportPortal = useOverlayMount(library.importModalOpen);
   const [apiConfig, setApiConfig] = useState<ApiConfig>(() =>
     loadApiConfig(practiceScope),
   );
+  const materialApiReady = isApiConfigReady(apiConfig);
+  const activateMaterialRuntime = useCallback(() => {
+    materialRuntimeActivated = true;
+    setRenderMaterialRuntime(true);
+  }, []);
+  useEffect(() => {
+    if (renderMaterialRuntime) return;
+    let mounted = true;
+    void materialTaskPersistence.has(practiceScope).then((exists) => {
+      if (mounted && exists) activateMaterialRuntime();
+    });
+    return () => { mounted = false; };
+  }, [activateMaterialRuntime, practiceScope, renderMaterialRuntime]);
+
+  const openMaterial = useCallback(() => {
+    setMaterialRequest((request) => request + 1);
+    library.openImportModal();
+  }, [library.openImportModal]);
+  useEffect(() => {
+    if (!library.importModalOpen) setMaterialRequest(0);
+  }, [library.importModalOpen]);
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
   const openSearch = useCallback(() => {
     setSidebarOpen(false);
@@ -617,6 +647,18 @@ function AppShell() {
     () => computeHomeStats(questions, activeStoreApi.store),
     [activeStoreApi.store, questions],
   );
+  const sidebarBanks = useMemo(() => {
+    if (!sidebarOpen || !library.ready) return undefined;
+    return library.switchableBanks.map(({ id, name, data }) => {
+      const progress = library.progressByBank[id];
+      return {
+        id,
+        name,
+        practiced: progress ? computeHomeStats(data.questions, progress).practicedCount : 0,
+        total: data.questions.length,
+      };
+    });
+  }, [sidebarOpen, library.ready, library.switchableBanks, library.progressByBank]);
 
   const quizActions = useMemo<QuizActions>(
     () => ({
@@ -740,9 +782,14 @@ function AppShell() {
 
   const handleSwitchBank = useCallback(
     (bankId: string) => {
-      void library.switchBank(bankId);
+      if (bankId === library.activeBankId) return;
+      if (quizView && quizView.type !== 'home') {
+        openView(pageForRoute('quiz'), { replace: true });
+        window.scrollTo(0, 0);
+      }
+      void library.switchBank(bankId).catch(() => notify('题库已切换，但无法保存到此浏览器。', 'error'));
     },
-    [library],
+    [library, notify, openView, quizView],
   );
 
   return (
@@ -775,6 +822,8 @@ function AppShell() {
             apiConfig={apiConfig}
             onOpenApiSettings={() => setApiModalOpen(true)}
             bank={library.ready ? { id: library.activeBankId, name: library.activeBank.name, practiced: homeStats.practicedCount, total: homeStats.totalCount, store: activeStoreApi.store } : undefined}
+            banks={sidebarBanks}
+            onSwitchBank={handleSwitchBank}
             onImportProgress={(bankId, next) => {
               if (bankId !== library.activeBankId || !activeStoreApi.commit(next)) throw new Error('Progress write failed');
             }}
@@ -798,7 +847,15 @@ function AppShell() {
           notify('已清空当前题库记录', 'success');
         }}
       />
-      {renderImportPortal && <Suspense fallback={null}><QuizImportPortal hideLauncher /></Suspense>}
+      <Suspense fallback={null}>
+        {renderMaterialRuntime && <GlobalMaterialImport scope={practiceScope} importOpen={library.importModalOpen} apiReady={materialApiReady}
+          abortRequest={materialAbort} onAbortRequest={setMaterialAbort} onOpenMaterial={openMaterial} />}
+      </Suspense>
+      <Suspense fallback={null}>
+        {renderImportPortal && <QuizImportPortal hideLauncher materialRequest={materialRequest} apiReady={materialApiReady}
+          onMaterialEnter={activateMaterialRuntime} onMaterialAbort={setMaterialAbort}
+          onMaterialImported={(name) => notify(`已将整理结果保存到《${name}》`, 'success')} />}
+      </Suspense>
       <Suspense fallback={null}>
         <AnimatePresence>
           {searchOpen && (
@@ -882,72 +939,82 @@ function AppShell() {
         )}
 
         {library.ready && quizView?.type === 'result' && (
-          <ResultView
-            spec={quizView.spec}
-            chapterById={chapterById}
-            onRetryWrong={(wrongIds) => {
-              if (wrongIds.length === 0) return;
-              startSessionWithConfig({
-                kind: 'retry',
-                title: '错题重练',
-                opts: {
-                  mode: 'all',
-                  chapters: allChapterIds,
-                  onlyIds: wrongIds,
-                  count: 0,
-                  order: 'seq',
-                },
-              });
-            }}
-            onReviewSingle={(qId) => {
-              startSessionWithConfig({
-                kind: 'review',
-                title: '错题重练',
-                opts: {
-                  mode: 'all',
-                  chapters: allChapterIds,
-                  onlyIds: [qId],
-                  count: 0,
-                  order: 'seq',
-                },
-              });
-            }}
-            onRetryMore={() => startSessionWithConfig(quizView.spec.config)}
-            onBackHome={exitPractice}
-          />
+          <Suspense fallback={<p className="page-wrap" role="status">正在读取练习结果…</p>}>
+            <ResultView
+              spec={quizView.spec}
+              chapterById={chapterById}
+              onRetryWrong={(wrongIds) => {
+                if (wrongIds.length === 0) return;
+                startSessionWithConfig({
+                  kind: 'retry',
+                  title: '错题重练',
+                  opts: {
+                    mode: 'all',
+                    chapters: allChapterIds,
+                    onlyIds: wrongIds,
+                    count: 0,
+                    order: 'seq',
+                  },
+                });
+              }}
+              onReviewSingle={(qId) => {
+                startSessionWithConfig({
+                  kind: 'review',
+                  title: '错题重练',
+                  opts: {
+                    mode: 'all',
+                    chapters: allChapterIds,
+                    onlyIds: [qId],
+                    count: 0,
+                    order: 'seq',
+                  },
+                });
+              }}
+              onRetryMore={() => startSessionWithConfig(quizView.spec.config)}
+              onBackHome={exitPractice}
+            />
+          </Suspense>
         )}
 
         {library.ready && (route === 'wrong' || route === 'fav') && (
-          <QuestionListView
-            kind={route}
-            bankName={library.activeBank.name}
-            questions={questions}
-            chapterById={chapterById}
-            store={activeStoreApi.store}
-            onRedoAll={(ids) => {
-              startSessionWithConfig({
-                kind: route === 'wrong' ? 'wrong' : 'fav',
-                title: route === 'wrong' ? '错题重练' : '收藏重练',
-                opts: {
-                  mode: 'all',
-                  chapters: allChapterIds,
-                  onlyIds: ids,
-                  count: 0,
-                  order: 'seq',
-                },
-              });
-            }}
-            onClearWrong={() => {
-              activeStoreApi.update(clearWrongRecords);
-              notify('已清空当前题库错题记录，收藏夹保持不变', 'info');
-            }}
-            onToggleFav={(id) => quizActions.toggleFav(id)}
-            onGoQuizHome={() => navigate('quiz')}
-          />
+          <Suspense fallback={<p className="page-wrap" role="status">正在读取题目…</p>}>
+            <QuestionListView
+              kind={route}
+              bankName={library.activeBank.name}
+              questions={questions}
+              chapterById={chapterById}
+              store={activeStoreApi.store}
+              onRedoAll={(ids) => {
+                startSessionWithConfig({
+                  kind: route === 'wrong' ? 'wrong' : 'fav',
+                  title: route === 'wrong' ? '错题重练' : '收藏重练',
+                  opts: {
+                    mode: 'all',
+                    chapters: allChapterIds,
+                    onlyIds: ids,
+                    count: 0,
+                    order: 'seq',
+                  },
+                });
+              }}
+              onClearWrong={() => {
+                activeStoreApi.update(clearWrongRecords);
+                notify('已清空当前题库错题记录，收藏夹保持不变', 'info');
+              }}
+              onToggleFav={(id) => quizActions.toggleFav(id)}
+              onGoQuizHome={() => navigate('quiz')}
+            />
+          </Suspense>
         )}
 
         {library.ready && route === 'notes' && (
           <Suspense fallback={<p className="page-wrap" role="status">正在读取知识点手册…</p>}>
+            {!library.activeBank.builtin && <MaterialChapterLinks bank={library.activeBank} onPractice={(chapterId) => {
+              startSessionWithConfig({
+                kind: 'mode', title: '本章刷题',
+                opts: { mode: 'all', chapters: [chapterId], count: 0, order: 'seq' },
+              });
+            }} />}
             <StudyNotesView
               bank={library.activeBank}
               onPracticeChapter={handlePracticeChapter}
