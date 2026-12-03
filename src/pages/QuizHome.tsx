@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { HomeStats, QuestionType, UserStore } from '../types/quiz';
 import { getAccuracyTone } from '../core/questionUtils';
 import { computeModeStats } from '../core/quizEngine';
@@ -10,6 +10,7 @@ import { Icon, type IconName } from '../components/ui/Icons';
 import { BankSwitcher } from '../components/workbench/BankSwitcher';
 import { WorkbenchFilterBar } from '../components/workbench/WorkbenchFilterBar';
 import { matchingModes } from '../components/workbench/workbenchFilters';
+import { MockExamConfigModal, type MockExamConfig } from '../features/mock-exam';
 import type { FilterState, Notify } from './quizTypes';
 
 const TOUCH_OR_MOBILE_QUERY = '(max-width: 767px), (hover: none) and (pointer: coarse)';
@@ -89,6 +90,7 @@ interface QuizHomeProps {
   onSwitchBank: (bankId: string) => void;
   onOpenImport: (tab?: ImportModalTab) => void;
   onStartMode: (mode: 'all' | QuestionType, matchingCount: number) => void;
+  onStartMockExam?: (config: MockExamConfig) => void;
   onNavigate: (route: Route) => void;
   onImportStore: (next: UserStore) => void;
   onResetStore: () => void;
@@ -106,12 +108,14 @@ export function QuizHome({
   onSwitchBank,
   onOpenImport,
   onStartMode,
+  onStartMockExam,
   onNavigate,
 }: QuizHomeProps) {
   const { bank, questions, chapters, counts } = viewModel;
   const matchingCounts = useMemo(() => matchingModes(questions, filters), [questions, filters]);
   const accuracyTone = getAccuracyTone(stats.accuracyPct, stats.practicedCount);
   const [isTouchOrMobile, setIsTouchOrMobile] = useState<boolean>(readTouchOrMobile);
+  const [mockConfigOpen, setMockConfigOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -227,8 +231,8 @@ export function QuizHome({
             const mStat = modeStatsMap[card.mode];
             const isEmpty = count === 0;
             return (
+              <Fragment key={card.mode}>
               <button
-                key={card.mode}
                 type="button"
                 data-testid={`mode-${card.mode}`}
                 className={`mode-card mode-card--${card.badgeTone}${card.wide ? ' mode-card--wide' : ''}${isEmpty ? ' is-empty' : ''}`}
@@ -262,10 +266,55 @@ export function QuizHome({
                   </span>
                 </div>
               </button>
+              {card.mode === 'all' && (
+                <button
+                  type="button"
+                  data-testid="mode-mock-exam"
+                  className={`mode-card mode-card--warn${count === 0 ? ' is-empty' : ''}`}
+                  disabled={count === 0}
+                  onClick={() => {
+                    if (count > 0) setMockConfigOpen(true);
+                  }}
+                >
+                  <div className="mode-card__header">
+                    <div className="mode-card__title-group">
+                      <span className="mode-card__icon" aria-hidden="true">
+                        <Icon name="clock" size={20} />
+                      </span>
+                      <span className="mode-card__title">模拟考场</span>
+                    </div>
+                    <span className="mode-card__count pill pill--warn">
+                      {count} 题
+                    </span>
+                  </div>
+                  <p className="mode-card__desc">
+                    全真限时闭卷模考，答题期间隐藏解析，交卷生成分章节诊断报告
+                  </p>
+                  <div className="mode-card__footer">
+                    <span className="mode-card__acc mode-card__acc--muted">
+                      {count === 0 ? '当前筛选无匹配题目' : '限时盲测 · 存疑标记 · 考后诊断'}
+                    </span>
+                    <span className="mode-card__arrow" aria-hidden="true">
+                      配置 <Icon name="arrowRight" size={15} />
+                    </span>
+                  </div>
+                </button>
+              )}
+              </Fragment>
             );
           })}
         </div>
       </section>
+
+      <MockExamConfigModal
+        open={mockConfigOpen}
+        availableCount={matchingCounts.all}
+        onClose={() => setMockConfigOpen(false)}
+        onStart={(config) => {
+          setMockConfigOpen(false);
+          onStartMockExam?.(config);
+        }}
+      />
     </div>
   );
 }
