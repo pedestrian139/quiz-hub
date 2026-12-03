@@ -20,6 +20,7 @@ export interface FilterState {
 
 export type SessionKind =
   | 'mode'
+  | 'recite'
   | 'wrong'
   | 'fav'
   | 'retry'
@@ -29,7 +30,7 @@ export type SessionKind =
 
 export interface SessionConfig {
   kind: SessionKind;
-  mode?: 'practice' | 'mock_exam' | 'mock_review';
+  mode?: 'practice' | 'recite' | 'mock_exam' | 'mock_review';
   title: string;
   bankId?: string;
   bankName?: string;

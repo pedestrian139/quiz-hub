@@ -19,8 +19,10 @@ import {
   sanitizeQuestionNote,
 } from '../core/questionUtils';
 import { computeSessionResult } from '../core/quizEngine';
+import type { QuestionEditPatch } from '../core/questionEdit';
 import { TYPE_NAME } from '../data/catalog';
 import { Icon, type IconName } from '../components/Icons';
+import { QuestionEditModal } from '../components/QuizEdit/QuestionEditModal';
 import {
   FlagIcon,
   formatCountdown,
@@ -51,11 +53,13 @@ interface QuizSessionProps {
   spec: SessionSpec;
   bankId?: string;
   bankName?: string;
+  chapters?: readonly ChapterMeta[];
   chapterById?: ReadonlyMap<number, ChapterMeta>;
   questionsById?: ReadonlyMap<string, Question>;
   store: UserStore;
   actions: QuizActions;
   onSaveAiAnalysis?: (questionId: string, content: string, model?: string) => Promise<void> | void;
+  onUpdateQuestion?: (questionId: string, patch: QuestionEditPatch) => Promise<void> | void;
   onNotify?: Notify;
   onExit: () => void;
   onFinish: (resultSpec: ResultSpec) => void;
@@ -103,11 +107,13 @@ function formatUserChoiceText(q: Question, choice: number | number[] | boolean |
 export function QuizSession({
   spec,
   bankName = 'QuizHub 题库',
+  chapters = [],
   chapterById,
   questionsById,
   store,
   actions,
   onSaveAiAnalysis,
+  onUpdateQuestion,
   onNotify,
   onExit,
   onFinish,
@@ -116,6 +122,12 @@ export function QuizSession({
   const total = queue.length;
   const isMockExam = config.mode === 'mock_exam' || config.kind === 'mock_exam';
   const isMockReview = config.mode === 'mock_review' || config.kind === 'mock_review';
+
+  const [reciteMode, setReciteMode] = useState<boolean>(
+    () => !isMockExam && (config.mode === 'recite' || config.kind === 'recite'),
+  );
+  const isRecite = !isMockExam && reciteMode;
+  const [editModalOpen, setEditModalOpen] = useState(false);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const navigationIndex = useRef(0);
@@ -377,7 +389,12 @@ export function QuizSession({
       setCurrentIndex(navigationIndex.current);
     } else if (isMockExam) {
       requestFinishMockExam();
-    } else if (isMockReview) {
+    } else if (
+      isMockReview ||
+      (isRecite &&
+        Object.keys(sessionAnswers).length === 0 &&
+        Object.keys(sessionMastery).length === 0)
+    ) {
       onExit();
     } else {
       finishSession(sessionAnswers, sessionMastery);
@@ -386,6 +403,7 @@ export function QuizSession({
     finishSession,
     isMockExam,
     isMockReview,
+    isRecite,
     onExit,
     requestFinishMockExam,
     sessionAnswers,
@@ -526,7 +544,7 @@ export function QuizSession({
     question: q ?? FALLBACK_QUESTION,
     userRecord: currentRecord,
     isGraded,
-    isRevealed,
+    isRevealed: isRevealed || isRecite,
     chapterTitle: chMeta?.short,
     bankName,
     store,
@@ -550,9 +568,19 @@ export function QuizSession({
     [actions, prefs.autoExplainOnWrong, q, tutor],
   );
 
+  const handleSaveQuestionEdit = useCallback(
+    async (patch: QuestionEditPatch) => {
+      if (!q || !onUpdateQuestion) return;
+      await onUpdateQuestion(q.id, patch);
+      setEditModalOpen(false);
+      onNotify?.('题目已更新', 'success');
+    },
+    [onNotify, onUpdateQuestion, q],
+  );
+
   const handleChoicePick = useCallback(
     (optionIdx: number) => {
-      if (!q || q.type !== 'choice') return;
+      if (!q || q.type !== 'choice' || isRecite) return;
       const optCount = q.options?.length ?? 0;
       if (optionIdx < 0 || optionIdx >= optCount) return;
       if (isMockExam) {
@@ -566,12 +594,12 @@ export function QuizSession({
         void tutor.runExplain(false, record);
       }
     },
-    [actions, isGraded, isMockExam, prefs.autoExplainOnWrong, q, tutor],
+    [actions, isGraded, isMockExam, isRecite, prefs.autoExplainOnWrong, q, tutor],
   );
 
   const handleMultiToggle = useCallback(
     (optionIdx: number) => {
-      if (!q || q.type !== 'multi' || (!isMockExam && isGraded)) return;
+      if (!q || q.type !== 'multi' || isRecite || (!isMockExam && isGraded)) return;
       const optCount = q.options?.length ?? 0;
       if (optionIdx < 0 || optionIdx >= optCount) return;
       setMultiDrafts((prev) => {
@@ -583,11 +611,11 @@ export function QuizSession({
         return { ...prev, [q.id]: next };
       });
     },
-    [isGraded, isMockExam, q],
+    [isGraded, isMockExam, isRecite, q],
   );
 
   const handleSubmitMulti = useCallback(() => {
-    if (isMockExam || !q || q.type !== 'multi' || isGraded) return;
+    if (isMockExam || isRecite || !q || q.type !== 'multi' || isGraded) return;
     const picked = multiDrafts[q.id] ?? [];
     if (picked.length === 0) return;
     const { record, isCorrect } = actions.answerObjective(q, picked);
@@ -595,11 +623,11 @@ export function QuizSession({
     if (prefs.autoExplainOnWrong && !isCorrect) {
       void tutor.runExplain(false, record);
     }
-  }, [actions, isGraded, isMockExam, multiDrafts, prefs.autoExplainOnWrong, q, tutor]);
+  }, [actions, isGraded, isMockExam, isRecite, multiDrafts, prefs.autoExplainOnWrong, q, tutor]);
 
   const handleTfPick = useCallback(
     (val: boolean) => {
-      if (!q || q.type !== 'tf') return;
+      if (!q || q.type !== 'tf' || isRecite) return;
       if (isMockExam) {
         setMockChoices((prev) => ({ ...prev, [q.id]: val }));
         return;
@@ -611,7 +639,7 @@ export function QuizSession({
         void tutor.runExplain(false, record);
       }
     },
-    [actions, isGraded, isMockExam, prefs.autoExplainOnWrong, q, tutor],
+    [actions, isGraded, isMockExam, isRecite, prefs.autoExplainOnWrong, q, tutor],
   );
 
   const handleToggleFlag = useCallback(() => {
@@ -684,7 +712,7 @@ export function QuizSession({
         return;
       }
 
-      if ((q.type === 'choice' || q.type === 'multi') && (isMockExam || !isGraded)) {
+      if ((q.type === 'choice' || q.type === 'multi') && !isRecite && (isMockExam || !isGraded)) {
         let optIdx = -1;
         if (e.key >= '1' && e.key <= '4') {
           optIdx = Number(e.key) - 1;
@@ -703,7 +731,7 @@ export function QuizSession({
         }
       }
 
-      if (q.type === 'tf' && (isMockExam || !isGraded)) {
+      if (q.type === 'tf' && !isRecite && (isMockExam || !isGraded)) {
         if (e.key === '1') {
           e.preventDefault();
           handleTfPick(true);
@@ -717,6 +745,11 @@ export function QuizSession({
       }
 
       if (e.key === 'Enter' && !isMockExam) {
+        if (isRecite) {
+          e.preventDefault();
+          handleNext();
+          return;
+        }
         if (q.type === 'multi') {
           if (!isGraded) {
             e.preventDefault();
@@ -758,6 +791,7 @@ export function QuizSession({
     handleTfPick,
     isGraded,
     isMockExam,
+    isRecite,
     isShortAiMode,
     multiDrafts,
     q,
@@ -858,14 +892,14 @@ export function QuizSession({
   const baseExplainText = (q.explain ?? '').trim() || (q.explanation ?? '').trim();
   const cleanSourceNote = sanitizeQuestionNote(q.source?.note);
   const hasAnswerAnalysisContent = isObjectiveQuestion(q.type)
-    ? isGraded && Boolean(currentRecord)
-    : isRevealed || (isShortAiMode && Boolean(shortAiResults[q.id]));
+    ? (isGraded && Boolean(currentRecord)) || isRecite
+    : isRevealed || isRecite || (isShortAiMode && Boolean(shortAiResults[q.id]));
 
   const isFlagged = isMockExam && q ? flaggedMap[q.id] === true : false;
-  const effectiveIsGraded = isMockExam ? false : isGraded;
+  const effectiveIsGraded = isMockExam ? false : isGraded || isRecite;
   const selectedMulti =
     q.type === 'multi'
-      ? effectiveIsGraded && Array.isArray(currentRecord?.choice)
+      ? isGraded && !isMockExam && Array.isArray(currentRecord?.choice)
         ? currentRecord.choice
         : (multiDrafts[q.id] ?? [])
       : [];
@@ -887,7 +921,7 @@ export function QuizSession({
             onClick={onExit}
           >
             <Icon name="arrowLeft" size={15} />
-            {isMockExam ? '退出考场' : isMockReview ? '返回诊断报告' : '退出刷题'}
+            {isMockExam ? '退出考场' : isMockReview ? '返回诊断报告' : isRecite ? '退出背题' : '退出刷题'}
           </button>
 
           <div className="session-topbar__center">
@@ -895,7 +929,7 @@ export function QuizSession({
               {bankName}
             </span>
             <span data-testid="quiz-mode-title" className="session-mode-title">
-              {config.title}
+              {isRecite && config.mode !== 'recite' ? `${config.title} · 背题` : config.title}
             </span>
             <span data-testid="quiz-progress-text" className="session-progress-text">
               {safeIndex + 1} / {total}
@@ -903,6 +937,33 @@ export function QuizSession({
           </div>
 
           <div className="session-topbar__right">
+            {!isMockExam && (
+              <div
+                className="recite-mode-toggle"
+                role="group"
+                aria-label="作答与背题切换"
+                data-testid="recite-mode-toggle"
+              >
+                <button
+                  type="button"
+                  data-testid="mode-toggle-practice"
+                  aria-pressed={!isRecite}
+                  className={`recite-mode-toggle__btn${!isRecite ? ' is-active' : ''}`}
+                  onClick={() => setReciteMode(false)}
+                >
+                  做题
+                </button>
+                <button
+                  type="button"
+                  data-testid="mode-toggle-recite"
+                  aria-pressed={isRecite}
+                  className={`recite-mode-toggle__btn${isRecite ? ' is-active' : ''}`}
+                  onClick={() => setReciteMode(true)}
+                >
+                  背题
+                </button>
+              </div>
+            )}
             {isMockExam ? (
               <span
                 className={`session-timer session-timer--countdown${
@@ -1008,7 +1069,7 @@ export function QuizSession({
             {q.type === 'choice' && (
               <div className="option-list" role="group" aria-label="单选题选项">
                 {(q.options ?? []).map((optText, idx) => {
-                  const isCorrectOption = !isMockExam && isGraded && q.answer === idx;
+                  const isCorrectOption = !isMockExam && (isGraded || isRecite) && q.answer === idx;
                   const isUserWrong =
                     !isMockExam && isGraded && currentRecord?.choice === idx && q.answer !== idx;
                   const isUserPicked = isMockExam
@@ -1026,10 +1087,10 @@ export function QuizSession({
                       key={idx}
                       type="button"
                       data-testid={`quiz-option-${idx}`}
-                      disabled={!isMockExam && isGraded}
+                      disabled={!isMockExam && (isGraded || isRecite)}
                       className={`option-btn${stateCls}`}
                       initial={false}
-                      whileTap={(!isMockExam && isGraded) || reducedMotion ? undefined : { scale: 0.985 }}
+                      whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.985 }}
                       animate={{ x: !reducedMotion && isUserWrong ? [0, -5, 5, -3, 3, 0] : 0 }}
                       transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                       onClick={() => handleChoicePick(idx)}
@@ -1040,7 +1101,7 @@ export function QuizSession({
                       <span className="option-btn__text">
                         <RichContent inline content={optText} />
                       </span>
-                      {!isMockExam && isGraded && (isCorrectOption || isUserWrong) && (
+                      {!isMockExam && (isGraded || isRecite) && (isCorrectOption || isUserWrong) && (
                         <motion.span className="option-btn__mark" aria-hidden="true" initial={reducedMotion ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING_SNAPPY}>
                           <Icon
                             name={isCorrectOption ? 'check' : 'x'}
@@ -1063,7 +1124,12 @@ export function QuizSession({
                     const shouldPick = correctMultiSet.has(idx);
                     let stateCls = '';
                     let markText = '';
-                    if (isMockExam || !isGraded) {
+                    if (isRecite && !isGraded) {
+                      if (shouldPick) {
+                        stateCls = ' is-correct';
+                        markText = '✓';
+                      }
+                    } else if (isMockExam || !isGraded) {
                       if (picked) stateCls = ' is-selected';
                     } else if (shouldPick && picked) {
                       stateCls = ' is-correct';
@@ -1081,10 +1147,10 @@ export function QuizSession({
                         type="button"
                         data-testid={`quiz-option-${idx}`}
                         aria-pressed={picked ? 'true' : 'false'}
-                        disabled={!isMockExam && isGraded}
+                        disabled={!isMockExam && (isGraded || isRecite)}
                         className={`option-btn option-btn--multi${stateCls}`}
                         initial={false}
-                        whileTap={(!isMockExam && isGraded) || reducedMotion ? undefined : { scale: 0.985 }}
+                        whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.985 }}
                         animate={{ x: !reducedMotion && stateCls === ' is-wrong' ? [0, -5, 5, -3, 3, 0] : 0 }}
                         transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                         onClick={() => handleMultiToggle(idx)}
@@ -1095,7 +1161,7 @@ export function QuizSession({
                         <span className="option-btn__text">
                           <RichContent inline content={optText} />
                         </span>
-                        {isMockExam || !isGraded ? (
+                        {isMockExam || (!isGraded && !isRecite) ? (
                           <span
                             className={`option-btn__check${picked ? ' is-checked' : ''}`}
                             aria-hidden="true"
@@ -1114,7 +1180,7 @@ export function QuizSession({
                   })}
                 </div>
 
-                {!isMockExam && (
+                {!isMockExam && !isRecite && (
                   <div className="multi-submit-row">
                     <motion.button
                       type="button"
@@ -1140,7 +1206,7 @@ export function QuizSession({
             {q.type === 'tf' && (
               <div className="tf-grid" role="group" aria-label="判断题选项">
                 {([true, false] as const).map((val) => {
-                  const isCorrectVal = !isMockExam && isGraded && q.answer === val;
+                  const isCorrectVal = !isMockExam && (isGraded || isRecite) && q.answer === val;
                   const isWrongVal =
                     !isMockExam && isGraded && currentRecord?.choice === val && q.answer !== val;
                   const isMockPicked = isMockExam && mockChoices[q.id] === val;
@@ -1156,10 +1222,10 @@ export function QuizSession({
                       key={String(val)}
                       type="button"
                       data-testid={val ? 'tf-btn-true' : 'tf-btn-false'}
-                      disabled={!isMockExam && isGraded}
+                      disabled={!isMockExam && (isGraded || isRecite)}
                       className={`tf-btn${stateCls}`}
                       initial={false}
-                      whileTap={(!isMockExam && isGraded) || reducedMotion ? undefined : { scale: 0.985 }}
+                      whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.985 }}
                       animate={{ x: !reducedMotion && isWrongVal ? [0, -5, 5, -3, 3, 0] : 0 }}
                       transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
                       onClick={() => handleTfPick(val)}
@@ -1193,7 +1259,7 @@ export function QuizSession({
               </div>
             )}
 
-            {!isObjectiveQuestion(q.type) && !isMockExam && (
+            {!isObjectiveQuestion(q.type) && !isMockExam && !isRecite && (
               <div className="subjective-block">
                 <div className="short-mode-bar" role="group" aria-label="简答题作答模式">
                   <button
@@ -1372,6 +1438,7 @@ export function QuizSession({
             )}
 
             {!isMockExam &&
+              !isRecite &&
               ((q.type === 'multi' && !isGraded) ||
                 (!isObjectiveQuestion(q.type) && isShortAiMode && !shortAiResults[q.id])) && (
               <motion.button
@@ -1400,7 +1467,11 @@ export function QuizSession({
                   ? '交卷'
                   : isMockReview
                     ? '完成复盘'
-                    : '完成交卷'
+                    : isRecite &&
+                        Object.keys(sessionAnswers).length === 0 &&
+                        Object.keys(sessionMastery).length === 0
+                      ? '完成背题'
+                      : '完成交卷'
                 : '下一题'}
               <Icon name="arrowRight" size={16} />
             </motion.button>
@@ -1411,27 +1482,59 @@ export function QuizSession({
             className={`question-card answer-analysis-card${hasAnswerAnalysisContent ? '' : ' answer-analysis-card--empty'}`}
             aria-label="答案解析与 AI 助教"
           >
-            <FluidExpand key={"feedback:" + q.id} open={Boolean(isObjectiveQuestion(q.type) && isGraded && currentRecord)}>
-            {isObjectiveQuestion(q.type) && currentRecord && (
+            <FluidExpand
+              key={'feedback:' + q.id}
+              open={Boolean(isObjectiveQuestion(q.type) && ((isGraded && currentRecord) || isRecite))}
+            >
+            {isObjectiveQuestion(q.type) && (currentRecord || isRecite) && (() => {
+              const showReciteSummary = isRecite && !currentRecord;
+              const statusIcon: IconName = showReciteSummary
+                ? 'book'
+                : currentRecord?.ok === 1
+                  ? 'circleCheck'
+                  : 'circleX';
+              return (
               <div
                 data-testid="quiz-feedback"
-                className={`quiz-feedback ${currentRecord.ok === 1 ? 'is-correct' : 'is-wrong'}`}
+                className={`quiz-feedback ${
+                  showReciteSummary
+                    ? 'is-recite'
+                    : currentRecord?.ok === 1
+                      ? 'is-correct'
+                      : 'is-wrong'
+                }`}
               >
                 <div className="quiz-feedback__head">
                   <strong className="quiz-feedback__status">
-                    <Icon
-                      name={currentRecord.ok === 1 ? 'circleCheck' : 'circleX'}
-                      size={17}
-                      strokeWidth={2.1}
-                    />
-                    {currentRecord.ok === 1 ? '回答正确' : '回答错误'}
+                    <Icon name={statusIcon} size={17} strokeWidth={2.1} />
+                    {showReciteSummary
+                      ? '背题模式 · 参考答案'
+                      : currentRecord?.ok === 1
+                        ? '回答正确'
+                        : '回答错误'}
                   </strong>
-                  <span className="quiz-feedback__ans">
-                    你的作答：{formatUserChoiceText(q, currentRecord.choice)} · 正确答案：
-                    <strong>
-                      <RichContent inline content={formatAnswerText(q)} />
-                    </strong>
-                  </span>
+                  <div className="quiz-feedback__head-tools">
+                    <span className="quiz-feedback__ans">
+                      {!showReciteSummary && currentRecord
+                        ? `你的作答：${formatUserChoiceText(q, currentRecord.choice)} · `
+                        : ''}
+                      正确答案：
+                      <strong>
+                        <RichContent inline content={formatAnswerText(q)} />
+                      </strong>
+                    </span>
+                    {onUpdateQuestion && (
+                      <button
+                        type="button"
+                        data-testid="btn-edit-question"
+                        className="btn-edit-question"
+                        onClick={() => setEditModalOpen(true)}
+                      >
+                        <Icon name="pen" size={13} />
+                        编辑本题
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="quiz-feedback__explain">
                   <strong>解析：</strong>
@@ -1448,7 +1551,8 @@ export function QuizSession({
                   </div>
                 )}
               </div>
-            )}
+              );
+            })()}
             </FluidExpand>
 
             {!isObjectiveQuestion(q.type) && isShortAiMode && shortAiResults[q.id] && (
@@ -1532,10 +1636,23 @@ export function QuizSession({
               </div>
             )}
 
-            <FluidExpand key={'reference:' + q.id} open={!isObjectiveQuestion(q.type) && isRevealed}>
+            <FluidExpand key={'reference:' + q.id} open={!isObjectiveQuestion(q.type) && (isRevealed || isRecite)}>
               <div data-testid="q-ref-answer" className="ref-answer-card">
                 <div className="ref-answer-card__section">
-                  <div className="ref-answer-card__label">标准参考答案</div>
+                  <div className="ref-answer-card__head">
+                    <div className="ref-answer-card__label">标准参考答案</div>
+                    {onUpdateQuestion && (
+                      <button
+                        type="button"
+                        data-testid="btn-edit-question"
+                        className="btn-edit-question"
+                        onClick={() => setEditModalOpen(true)}
+                      >
+                        <Icon name="pen" size={13} />
+                        编辑本题
+                      </button>
+                    )}
+                  </div>
                   <div className="ref-answer-card__text">
                     <RichContent content={formatAnswerText(q)} />
                   </div>
@@ -1591,7 +1708,7 @@ export function QuizSession({
               </button>
             </div>
 
-            <FluidExpand key={'tutor:' + q.id} open={!isObjectiveQuestion(q.type) || tutor.drawerOpen || isGraded}>
+            <FluidExpand key={'tutor:' + q.id} open={!isObjectiveQuestion(q.type) || tutor.drawerOpen || isGraded || isRecite}>
               <AiTutorInlinePanel tutor={tutor} />
             </FluidExpand>
           </section>
@@ -1688,14 +1805,27 @@ export function QuizSession({
                   onClick={() => {
                     if (isMockExam) {
                       requestFinishMockExam();
-                    } else if (isMockReview) {
+                    } else if (
+                      isMockReview ||
+                      (isRecite &&
+                        Object.keys(sessionAnswers).length === 0 &&
+                        Object.keys(sessionMastery).length === 0)
+                    ) {
                       onExit();
                     } else {
                       finishSession(sessionAnswers, sessionMastery);
                     }
                   }}
                 >
-                  {isMockExam ? '交卷 · 生成诊断报告' : isMockReview ? '完成复盘' : '提前交卷 · 查看成绩'}
+                  {isMockExam
+                    ? '交卷 · 生成诊断报告'
+                    : isMockReview
+                      ? '完成复盘'
+                      : isRecite &&
+                          Object.keys(sessionAnswers).length === 0 &&
+                          Object.keys(sessionMastery).length === 0
+                        ? '结束背题'
+                        : '提前交卷 · 查看成绩'}
                 </button>
               </div>
             </section>
@@ -1751,6 +1881,14 @@ export function QuizSession({
           </div>
         </FluidModalSurface>
       </FluidModal>
+
+      <QuestionEditModal
+        open={editModalOpen && !isMockExam}
+        question={q}
+        chapters={chapters}
+        onClose={() => setEditModalOpen(false)}
+        onSave={handleSaveQuestionEdit}
+      />
     </div>
   );
 }
