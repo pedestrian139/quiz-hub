@@ -224,7 +224,12 @@ function StudyNotesReader({
     const bar = toolbarRef.current;
 
     function measure() {
-      element?.style.setProperty('--study-masthead-height', `${masthead?.clientHeight ?? 0}px`);
+      const mastheadPos = masthead ? window.getComputedStyle(masthead).position : 'static';
+      const stickyMastheadHeight =
+        masthead && (mastheadPos === 'sticky' || mastheadPos === 'fixed')
+          ? masthead.clientHeight
+          : 0;
+      element?.style.setProperty('--study-masthead-height', `${stickyMastheadHeight}px`);
       element?.style.setProperty('--study-toolbar-height', `${bar?.offsetHeight ?? 0}px`);
     }
 
@@ -252,7 +257,12 @@ function StudyNotesReader({
     let frame = 0;
     function update() {
       frame = 0;
-      const offset = (toolbarRef.current?.getBoundingClientRect().bottom ?? 0) + 32;
+      const mastheadEl = document.querySelector('.site-masthead');
+      const mastheadBottom = mastheadEl ? Math.max(0, mastheadEl.getBoundingClientRect().bottom) : 0;
+      const toolbarBottom = toolbarRef.current
+        ? Math.max(0, toolbarRef.current.getBoundingClientRect().bottom)
+        : 0;
+      const offset = Math.max(mastheadBottom, toolbarBottom) + 32;
       const headings = filtered.flatMap(({ heading }) => (heading ? [heading] : []));
       if (
         window.scrollY > 0 &&

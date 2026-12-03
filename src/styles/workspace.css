@@ -688,6 +688,11 @@ a:focus-visible,
 }
 
 .tf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  text-align: center;
   min-height: 56px;
   padding: 13px 18px;
   border-radius: var(--apple-radius-md);
@@ -703,15 +708,6 @@ a:focus-visible,
 
 .tf-btn__icon {
   background: var(--apple-bg-muted);
-}
-
-.tf-btn__kbd {
-  font-family: var(--apple-font-mono);
-  padding: 2px 7px;
-  border-radius: var(--apple-radius-sm);
-  background: var(--apple-bg-subtle);
-  border: 1px solid var(--apple-border-default);
-  color: var(--apple-text-tertiary);
 }
 
 .tf-btn.is-selected {
@@ -957,6 +953,22 @@ a:focus-visible,
     flex: 0 0 auto;
     min-height: 44px;
     justify-content: center;
+  }
+}
+
+.touch-only-copy {
+  display: none;
+}
+
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .shortcut-hint,
+  .shortcut-only-copy,
+  .workspace-mobile-bar kbd {
+    display: none !important;
+  }
+
+  .touch-only-copy {
+    display: inline;
   }
 }
 

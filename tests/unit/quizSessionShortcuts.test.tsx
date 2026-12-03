@@ -229,14 +229,15 @@ describe('QuizSession Keyboard Shortcuts & Mobile Bar', () => {
     expect(container.querySelector('[data-testid="quiz-progress-text"]')?.textContent).toContain('3 / 5');
   });
 
-  it('TF uses 1 (正确) and 0 (错误), deprecates T/F, updates kbd badges, and Enter advances after grading', () => {
+  it('TF uses 1 (正确) and 0 (错误), deprecates T/F, omits TF keycap badges, and Enter advances after grading', () => {
     renderSession();
     dispatchKey('ArrowRight');
     dispatchKey('ArrowRight');
     expect(container.querySelector('[data-testid="quiz-progress-text"]')?.textContent).toContain('3 / 5');
 
-    const kbds = Array.from(container.querySelectorAll('.tf-btn__kbd')).map((el) => el.textContent?.trim());
-    expect(kbds).toEqual(['1', '0']);
+    expect(container.querySelectorAll('.tf-btn__kbd').length).toBe(0);
+    expect(container.querySelector('[data-testid="tf-btn-true"]')?.textContent?.trim()).toBe('正确');
+    expect(container.querySelector('[data-testid="tf-btn-false"]')?.textContent?.trim()).toBe('错误');
 
     // T and F are ignored
     dispatchKey('T');

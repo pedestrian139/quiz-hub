@@ -291,6 +291,14 @@
   border-color: var(--apple-accent-solid);
 }
 
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .spotlight-trigger kbd,
+  .spotlight kbd,
+  .spotlight__shortcuts {
+    display: none !important;
+  }
+}
+
 @media (max-width: 640px) {
   .spotlight__footer button {
     width: 100%;
