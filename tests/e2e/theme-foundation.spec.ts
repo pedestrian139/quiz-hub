@@ -322,7 +322,7 @@ test.describe('Apple Light & BMW Dark Theme Audit', () => {
         expect(heroStripe.background).toContain('rgb(226, 39, 24)');
         await expect(hero.locator('h1')).toHaveCSS('font-weight', '700');
         await expect(hero.locator('.hero-subtitle')).toHaveCSS('font-weight', '400');
-        await expect(hero.locator('.hero-subtitle')).toHaveCSS('color', 'rgb(199, 199, 204)');
+        await expect(hero.locator('.hero-subtitle')).toHaveCSS('color', 'rgb(220, 220, 226)');
       } else {
         expect(heroStripe.background).toBe('none');
       }

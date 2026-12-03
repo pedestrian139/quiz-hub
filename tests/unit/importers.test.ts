@@ -562,7 +562,7 @@ B. 选项B
           aiInferredAnswer: true,
           tags: ['深度学习', '梯度'],
           keyPoints: ['链式法则', '梯度反向传播'],
-          source: { origin: 'video_popup', ref: 'wash-1', note: 'AI 洗题' },
+          source: { origin: 'video_popup', ref: 'wash-1', note: '教材第 4 章链式法则考点补充' },
         },
       ]),
       'deep-learning.json',
@@ -579,7 +579,7 @@ B. 选项B
       origin: 'video_popup',
       file: '深度学习题库',
       ref: 'wash-1',
-      note: 'AI 洗题',
+      note: '教材第 4 章链式法则考点补充',
     });
   });
 

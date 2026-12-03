@@ -203,11 +203,12 @@ describe('QuizSession Keyboard Shortcuts & Mobile Bar', () => {
     expect(container.querySelector('[data-testid="quiz-progress-text"]')?.textContent).toContain('2 / 5');
     expect(container.querySelector('[data-testid="quiz-feedback"]')).toBeNull();
 
-    // Mobile contextual submit & finish buttons rendered
+    // Mobile contextual submit rendered, while bottom bar keeps symmetric 2-button nav (no finish button in bar)
     const mobileSubmit = container.querySelector('[data-testid="mobile-btn-submit"]') as HTMLButtonElement;
     expect(mobileSubmit).not.toBeNull();
     expect(mobileSubmit.disabled).toBe(true);
-    expect(container.querySelector('[data-testid="btn-finish"]')).not.toBeNull();
+    const mobileBar = container.querySelector('[data-testid="workspace-mobile-bar"]');
+    expect(mobileBar?.querySelector('[data-testid="btn-finish"]')).toBeNull();
 
     // Select option 0 via keyboard '1' and option 2 via focused click
     dispatchKey('1');

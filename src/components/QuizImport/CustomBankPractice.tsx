@@ -437,7 +437,7 @@ export function CustomBankPractice({
             className="qi-btn qi-btn--primary"
             onClick={handleNextOrFinish}
           >
-            {currentIndex + 1 < view.queue.length ? '下一题' : '看结果'}
+            {currentIndex + 1 < view.queue.length ? '下一题' : '完成交卷'}
           </button>
         </div>
       </div>

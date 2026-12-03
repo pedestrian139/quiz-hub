@@ -261,7 +261,7 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
       setModelSearch('');
 
       if (list.length === 0) {
-        const emptyMsg = '接口返回了空的模型列表，已回退至兜底预设，也可直接手动输入模型 ID。';
+        const emptyMsg = '接口返回了空的模型列表，已回退至默认推荐列表，也可直接手动输入模型 ID。';
         setModelFetchError(emptyMsg);
         if (trigger === 'manual') {
           setNotice({ tone: 'info', text: emptyMsg });
@@ -303,7 +303,7 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
       const msg =
         err instanceof LlmApiError
           ? err.userMessage
-          : '拉取模型列表失败，已降级为兜底预设，也可手动输入模型 ID。';
+          : '拉取模型列表失败，已降级为默认推荐列表，也可手动输入模型 ID。';
       setModelFetchError(msg);
       if (trigger === 'manual') {
         setNotice({ tone: 'bad', text: msg });
@@ -498,7 +498,7 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
   const sessionOnlyActive = hasSessionApiConfig(scope);
   const cloudMemoryActive = getCloudMemoryApiConfig(scope) !== null;
   const cloudStatusText = sessionOnlyActive
-    ? '当前存储方式：仅当前标签页有效（只存 sessionStorage，未上传云端）'
+    ? '当前存储方式：仅当前标签页有效（关闭标签页即清除，未上传云端）'
     : cloudMemoryActive
       ? '当前存储方式：已加密同步至云端（明文仅保留在当前页面内存）'
       : isApiConfigReady(loadApiConfig(scope)) ? '检测到旧版浏览器配置，保存后可同步至云端。'
@@ -724,7 +724,7 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
                             ? `接口实时列表 · ${chatFilteredModels.length}`
                             : modelSource === 'cache'
                               ? `本地缓存列表 · ${chatFilteredModels.length}`
-                              : `兜底预设 · ${chatFilteredModels.length}`}
+                              : `默认推荐 · ${chatFilteredModels.length}`}
                         </span>
                         {nonChatCount > 0 && (
                           <label className="api-model-filter-toggle">
@@ -928,7 +928,7 @@ export function ApiSettingsModal({ open, onClose, onSaved }: ApiSettingsModalPro
                     checked={draft.storageScope === 'session'}
                     onChange={() => setDraft((prev) => ({ ...prev, storageScope: 'session' }))}
                   />
-                  <span>仅当前标签页有效（只存 sessionStorage，不上传云端）</span>
+                  <span>仅当前标签页有效（关闭标签页即清除，不上传云端）</span>
                 </label>
               </div>
             )}

@@ -135,6 +135,14 @@ html[data-theme='light'],
   --hero-glow: rgba(24, 24, 27, 0.03);
   --hero-glow-2: rgba(24, 24, 27, 0.02);
 
+  --apple-ink-secondary: var(--apple-text-secondary);
+  --ink-secondary: var(--apple-text-secondary);
+  --text-sub: var(--apple-text-secondary);
+  --text-muted: var(--apple-text-tertiary);
+  --accuracy-excellent: #15803d;
+  --accuracy-good: #0066cc;
+  --accuracy-fair: #b45309;
+  --accuracy-low: #d70015;
   --ink: var(--apple-text-primary);
   --ink-2: var(--apple-text-secondary);
   --sub: var(--apple-text-tertiary);
@@ -221,10 +229,21 @@ html[data-theme='dark'],
 
   /* Dark text hierarchy */
   --apple-text-primary: #ffffff;
-  --apple-text-reading: #efeff4;
-  --apple-text-secondary: #c7c7cc;
-  --apple-text-tertiary: #8e8e93;
-  --apple-text-quaternary: #7e7e7e;
+  --apple-text-reading: #f5f5f7;
+  --apple-text-secondary: #dcdce2;
+  --apple-text-tertiary: #a6a6b0;
+  --apple-text-quaternary: #a6a6b0;
+  --accuracy-excellent: #30d158;
+  --accuracy-good: #5ca3ff;
+  --accuracy-fair: #ff9f0a;
+  --accuracy-low: #ff453a;
+  --ink: var(--apple-text-primary);
+  --ink-2: var(--apple-text-secondary);
+  --ink-secondary: var(--apple-text-secondary);
+  --sub: var(--apple-text-tertiary);
+  --text-sub: var(--apple-text-secondary);
+  --muted: var(--apple-text-quaternary);
+  --text-muted: var(--apple-text-tertiary);
 
   --apple-border-subtle: rgba(255, 255, 255, 0.10);
   --apple-border-default: rgba(255, 255, 255, 0.14);
@@ -251,7 +270,7 @@ html[data-theme='dark'],
   --study-doc-surface: #141416;
   --study-doc-border: rgba(255, 255, 255, 0.09);
   --study-sidebar-bg: #101012;
-  --study-body-text: #efeff4;
+  --study-body-text: #f5f5f7;
   --study-strong-text: #ffffff;
   --study-h3-text: #e5e5ea;
   --study-marker-color: #3b8bff;

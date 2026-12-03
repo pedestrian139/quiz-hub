@@ -190,6 +190,8 @@
 .stat-card--action .stat-card__label { padding-inline-end: 13px; }
 .stat-card__arrow { position: absolute; inset: 12px 10px auto auto; opacity: 0.36; color: var(--apple-text-primary); }
 .stat-card--action:hover .stat-card__arrow { opacity: 0.9; translate: 2px; }
+[data-theme='dark'] .stat-card__arrow { opacity: 1; color: var(--apple-text-tertiary); }
+[data-theme='dark'] .stat-card--action:hover .stat-card__arrow { opacity: 1; color: var(--apple-text-primary); }
 .page-wrap--quiz .stat-card--bad:not([data-empty='true']) .stat-card__value { color: var(--workbench-error-count); }
 .stat-card--action[data-empty='true'] .stat-card__value { color: var(--workbench-zero); }
 .page-wrap--quiz .mode-card:disabled { cursor: not-allowed; }

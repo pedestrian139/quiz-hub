@@ -327,7 +327,7 @@ export function WrongBookPracticeView({
               data-testid="wb-practice-tf-true"
               onClick={() => handleObjectiveSubmit(true)}
             >
-              <span className="wb-option-btn__key">T</span>
+              <span className="wb-option-btn__key">1</span>
               <span className="wb-option-btn__text">正确</span>
             </button>
             <button
@@ -336,7 +336,7 @@ export function WrongBookPracticeView({
               data-testid="wb-practice-tf-false"
               onClick={() => handleObjectiveSubmit(false)}
             >
-              <span className="wb-option-btn__key">F</span>
+              <span className="wb-option-btn__key">0</span>
               <span className="wb-option-btn__text">错误</span>
             </button>
           </div>

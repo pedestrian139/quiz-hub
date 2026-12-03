@@ -338,10 +338,9 @@ test.describe('QuizSession Shortcuts, Apple HIG Polish & Mobile Thumb Bar', () =
     const mobileBar = workspaceMobileBar(page);
     await expect(mobileBar).toBeVisible();
     const mobileSubmit = page.getByTestId('mobile-btn-submit');
-    const finishBtn = page.getByTestId('btn-finish');
     await expect(mobileSubmit).toBeVisible();
     await expect(mobileSubmit).toBeDisabled();
-    await expect(finishBtn).toBeVisible();
+    await expect(mobileBar.getByTestId('btn-finish')).toHaveCount(0);
 
     const barMetrics = await mobileBar.evaluate((el) => {
       const st = window.getComputedStyle(el);
@@ -556,8 +555,10 @@ test.describe('QuizSession Shortcuts, Apple HIG Polish & Mobile Thumb Bar', () =
     await assertFullLayoutAudit(page);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    // Mobile Finish button exits to result screen cleanly
-    await page.getByTestId('btn-finish').click();
+    // Early finish is cleanly housed inside the Answer Sheet footer
+    await page.getByTestId('btn-toggle-sheet').click();
+    await expect(page.getByTestId('answer-sheet')).toBeVisible();
+    await page.getByTestId('answer-sheet').getByTestId('btn-finish').click();
     await expect(page.getByTestId('result-score')).toBeVisible();
   });
 });

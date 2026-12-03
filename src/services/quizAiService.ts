@@ -953,7 +953,6 @@ function coerceWashedDraft(
     sourceRef: options.sourceFile?.trim()
       ? `${options.sourceFile.trim()} #${chunkIndex + 1}.${itemIndex + 1}`
       : `AI洗题 #${chunkIndex + 1}.${itemIndex + 1}`,
-    sourceNote: aiInferredAnswer ? 'AI 洗题（含 AI 推断答案）' : 'AI 智能洗题',
     preserveOrigin: 'video_popup',
     aiInferredAnswer,
     washedByAi: true,
