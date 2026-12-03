@@ -27,10 +27,12 @@ function fileSize(size: number) {
   return `${(size / 1024 ** 2).toFixed(1)} MB`;
 }
 
-export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAbort, onImported }: {
+export function MaterialImportPanel({ scope, apiReady, library, initialFiles, onReselect, onMinimize, onAbort, onImported }: {
   scope: PracticeScope;
   apiReady: boolean;
   library: BankLibraryApi;
+  initialFiles?: readonly File[];
+  onReselect?: () => void;
   onMinimize: () => void;
   onAbort: (taskId: string) => void;
   onImported: (name: string) => void;
@@ -47,13 +49,14 @@ export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAb
   const [starting, setStarting] = useState(false);
   const activeParsers = useRef(new Map<string, AbortController>());
   const parseQueue = useRef(Promise.resolve());
+  const consumedInitialRef = useRef<readonly File[] | null>(null);
 
   useEffect(() => {
     const controllers = activeParsers.current;
     return () => { for (const controller of controllers.values()) controller.abort(); };
   }, []);
 
-  function addFiles(list: FileList | null) {
+  function addFiles(list: FileList | readonly File[] | null) {
     if (!list?.length) return;
     setError('');
     const added = Array.from(list, (file) => ({ file, id: crypto.randomUUID() }));
@@ -89,6 +92,25 @@ export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAb
   const pending = files.some(({ parsed, error: fileError }) => !parsed && !fileError);
   const taskTitle = title.trim() || materials[0]?.fileName.replace(/\.[^.]+$/, '') || '复习资料';
   const status = snapshot?.status;
+  const hasActiveTask = Boolean(
+    snapshot &&
+      snapshot.taskId &&
+      (status === 'running' ||
+        status === 'completed' ||
+        status === 'aborted' ||
+        status === 'paused_error' ||
+        status === 'interrupted' ||
+        status === 'ready'),
+  );
+
+  useEffect(() => {
+    if (!initialFiles?.length || hasActiveTask || consumedInitialRef.current === initialFiles) {
+      return;
+    }
+    consumedInitialRef.current = initialFiles;
+    addFiles(initialFiles);
+  }, [hasActiveTask, initialFiles]);
+
   const result = snapshot?.taskId && status !== 'ready' && status !== 'running' ? materialImportStore.getResult() : {};
   const scanning = materials.some(({ warnings }) => warnings.includes('scanned_pdf_detected'));
 
@@ -180,7 +202,27 @@ export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAb
 
   return (
     <form className="material-workbench" onSubmit={(event) => { void start(event); }} data-testid="material-import-panel">
-      <h3>全格式资料 AI 整理</h3>
+      <div className="material-workbench__head">
+        {onReselect && (
+          <button
+            type="button"
+            data-testid="import-reselect-btn"
+            className="qi-btn qi-btn--sm qi-back-btn"
+            disabled={starting}
+            onClick={() => {
+              for (const controller of activeParsers.current.values()) controller.abort();
+              activeParsers.current.clear();
+              setFiles([]);
+              setError('');
+              onReselect();
+            }}
+          >
+            <Icon name="arrowLeft" size={15} />
+            <span>重新选择文件</span>
+          </button>
+        )}
+        <h3>全格式资料 AI 整理</h3>
+      </div>
       <div className="material-dropzone" data-dragging={dragOver || undefined}
         onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
         onDragLeave={(event) => {
@@ -224,10 +266,17 @@ export function MaterialImportPanel({ scope, apiReady, library, onMinimize, onAb
       <fieldset>
         <legend>整理产物</legend>
         <label className="material-option"><input type="checkbox" checked={quiz} onChange={(event) => setQuiz(event.target.checked)} />整理为刷题题库</label>
-        {quiz && <div className="material-modes" role="group" aria-label="题库整理方式">
-          <label><input name="material-mode" type="radio" checked={mode === 'extract'} onChange={() => setMode('extract')} />提取原题</label>
-          <label><input name="material-mode" type="radio" checked={mode === 'generate'} onChange={() => setMode('generate')} />按讲义出题</label>
-        </div>}
+        {quiz && (
+          <>
+            <div className="material-modes" role="group" aria-label="题库整理方式">
+              <label><input name="material-mode" type="radio" checked={mode === 'extract'} onChange={() => setMode('extract')} />提取原题</label>
+              <label><input name="material-mode" type="radio" checked={mode === 'generate'} onChange={() => setMode('generate')} />按讲义出题</label>
+            </div>
+            <p className="material-mode-hint" data-testid="material-mode-hint">
+              资料含现成题目选「提取原题」，纯讲义 / PPT / 笔记选「按讲义出题」。
+            </p>
+          </>
+        )}
         <label className="material-option"><input type="checkbox" checked={notes} onChange={(event) => setNotes(event.target.checked)} />同时整理为知识点手册</label>
         {notes && quiz && <small>与题库共用章节目录，支持手册内一键刷本章题。</small>}
       </fieldset>

@@ -18,13 +18,26 @@ export interface FilterState {
   search: string;
 }
 
-export type SessionKind = 'mode' | 'wrong' | 'fav' | 'retry' | 'review';
+export type SessionKind =
+  | 'mode'
+  | 'recite'
+  | 'wrong'
+  | 'fav'
+  | 'retry'
+  | 'review'
+  | 'mock_exam'
+  | 'mock_review';
 
 export interface SessionConfig {
   kind: SessionKind;
+  mode?: 'practice' | 'recite' | 'mock_exam' | 'mock_review';
   title: string;
   bankId?: string;
   bankName?: string;
+  mockExam?: {
+    durationMinutes: number;
+    questionLimit: number;
+  };
   opts: QuizFilterOptions;
 }
 
@@ -32,6 +45,8 @@ export interface SessionSpec {
   id: number;
   config: SessionConfig;
   queue: Question[];
+  initialAnswers?: Record<string, UserRecord>;
+  initialSubjectiveDrafts?: Record<string, string>;
 }
 
 export interface ResultSpec {
@@ -41,6 +56,12 @@ export interface ResultSpec {
   answers: Record<string, UserRecord>;
   mastery: Record<string, MasteryLevel>;
   result: SessionResult;
+  mockExam?: {
+    durationMinutes: number;
+    timedOut: boolean;
+    flaggedIds: string[];
+    subjectiveDrafts?: Record<string, string>;
+  };
 }
 
 export type QuizView =

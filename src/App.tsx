@@ -45,6 +45,10 @@ import type { Route } from './router/useHashRoute';
 import { HubPage } from './pages/HubPage';
 import { QuizHome, type QuizHomeFilters } from './pages/QuizHome';
 import {
+  mergeMockWrongToStore,
+  type MockExamConfig,
+} from './features/mock-exam';
+import {
   safeAlert,
   safeConfirm,
   type QuizActions,
@@ -53,6 +57,9 @@ import {
   type ToastTone,
 } from './pages/quizTypes';
 
+const MockExamReport = lazy(() =>
+  import('./features/mock-exam/MockExamReport').then((module) => ({ default: module.MockExamReport })),
+);
 const QuizImportPortal = lazy(() => import('./components/QuizImport/QuizImportPortal').then((module) => ({ default: module.QuizImportPortal })));
 const StudyNotesView = lazy(() => import('./features/study-notes/StudyNotesView').then((module) => ({ default: module.StudyNotesView })));
 const GlobalMaterialImport = lazy(() => import('./features/material-import/components/GlobalMaterialImport').then((module) => ({ default: module.GlobalMaterialImport })));
@@ -692,7 +699,14 @@ function AppShell() {
   );
 
   const startSessionWithConfig = useCallback(
-    (config: SessionConfig) => {
+    (
+      config: SessionConfig,
+      extra?: {
+        initialAnswers?: Record<string, UserRecord>;
+        initialSubjectiveDrafts?: Record<string, string>;
+        replace?: boolean;
+      },
+    ) => {
       const queue = buildQueue(questions, config.opts);
       if (queue.length === 0) {
         const msg = '当前筛选条件下暂无匹配题目，请调整章节或来源设置。';
@@ -701,21 +715,26 @@ function AppShell() {
         return;
       }
       const nextId = sessionSeqRef.current++;
-      openView({
-        route: 'quiz',
-        quiz: {
-          type: 'session',
-          spec: {
-            id: nextId,
-            config: {
-              ...config,
-              bankId: library.activeBankId,
-              bankName: library.activeBank.name,
+      openView(
+        {
+          route: 'quiz',
+          quiz: {
+            type: 'session',
+            spec: {
+              id: nextId,
+              config: {
+                ...config,
+                bankId: library.activeBankId,
+                bankName: library.activeBank.name,
+              },
+              queue,
+              initialAnswers: extra?.initialAnswers,
+              initialSubjectiveDrafts: extra?.initialSubjectiveDrafts,
             },
-            queue,
           },
         },
-      });
+        extra?.replace === undefined ? undefined : { replace: extra.replace },
+      );
       window.scrollTo(0, 0);
     },
     [library.activeBank.name, library.activeBankId, notify, openView, questions],
@@ -738,6 +757,40 @@ function AppShell() {
     },
     [filters, startSessionWithConfig],
   );
+
+  const handleStartMockExam = useCallback(
+    (mockConfig: MockExamConfig) => {
+      startSessionWithConfig({
+        kind: 'mock_exam',
+        mode: 'mock_exam',
+        title: '模拟考场',
+        mockExam: mockConfig,
+        opts: {
+          mode: 'all',
+          chapters: filters.chapters,
+          origins: filters.origin === 'all' ? undefined : [filters.origin],
+          count: mockConfig.questionLimit,
+          order: filters.order,
+        },
+      });
+    },
+    [filters, startSessionWithConfig],
+  );
+
+  const handleStartRecite = useCallback(() => {
+    startSessionWithConfig({
+      kind: 'recite',
+      mode: 'recite',
+      title: '背题模式',
+      opts: {
+        mode: 'all',
+        chapters: filters.chapters,
+        origins: filters.origin === 'all' ? undefined : [filters.origin],
+        count: filters.count,
+        order: filters.order,
+      },
+    });
+  }, [filters, startSessionWithConfig]);
 
   const handleStartSearchPractice = useCallback((ids: string[]) => {
     closeSearch();
@@ -908,6 +961,8 @@ function AppShell() {
             onSwitchBank={handleSwitchBank}
             onOpenImport={library.openImportModal}
             onStartMode={handleStartMode}
+            onStartMockExam={handleStartMockExam}
+            onStartRecite={handleStartRecite}
             onNavigate={navigate}
             onImportStore={(next) => activeStoreApi.commit(next)}
             onResetStore={() => activeStoreApi.wipe()}
@@ -922,6 +977,7 @@ function AppShell() {
               spec={quizView.spec}
               bankId={library.activeBankId}
               bankName={library.activeBank.name}
+              chapters={viewModel.chapters}
               chapterById={chapterById}
               questionsById={questionsById}
               store={activeStoreApi.store}
@@ -929,7 +985,11 @@ function AppShell() {
               onSaveAiAnalysis={(qId, content, model) =>
                 library.saveQuestionAiAnalysis(library.activeBankId, qId, content, model)
               }
-              onExit={exitPractice}
+              onUpdateQuestion={async (qId, patch) => {
+                await library.updateQuestion(library.activeBankId, qId, patch);
+              }}
+              onNotify={notify}
+              onExit={quizView.spec.config.mode === 'mock_review' ? handleBack : exitPractice}
               onFinish={(resultSpec) => {
                 openView({ route: 'quiz', quiz: { type: 'result', spec: resultSpec } }, { replace: true });
                 window.scrollTo(0, 0);
@@ -940,39 +1000,88 @@ function AppShell() {
 
         {library.ready && quizView?.type === 'result' && (
           <Suspense fallback={<p className="page-wrap" role="status">正在读取练习结果…</p>}>
-            <ResultView
-              spec={quizView.spec}
-              chapterById={chapterById}
-              onRetryWrong={(wrongIds) => {
-                if (wrongIds.length === 0) return;
-                startSessionWithConfig({
-                  kind: 'retry',
-                  title: '错题重练',
-                  opts: {
-                    mode: 'all',
-                    chapters: allChapterIds,
-                    onlyIds: wrongIds,
-                    count: 0,
-                    order: 'seq',
-                  },
-                });
-              }}
-              onReviewSingle={(qId) => {
-                startSessionWithConfig({
-                  kind: 'review',
-                  title: '错题重练',
-                  opts: {
-                    mode: 'all',
-                    chapters: allChapterIds,
-                    onlyIds: [qId],
-                    count: 0,
-                    order: 'seq',
-                  },
-                });
-              }}
-              onRetryMore={() => startSessionWithConfig(quizView.spec.config)}
-              onBackHome={exitPractice}
-            />
+            {quizView.spec.config.mode === 'mock_exam' || quizView.spec.config.kind === 'mock_exam' ? (
+              <MockExamReport
+                spec={quizView.spec}
+                chapterById={chapterById}
+                onReviewWrong={(wrongQuestions, answers, subjectiveDrafts) => {
+                  if (wrongQuestions.length === 0) return;
+                  startSessionWithConfig(
+                    {
+                      kind: 'mock_review',
+                      mode: 'mock_review',
+                      title: '模拟考错题解析',
+                      opts: {
+                        mode: 'all',
+                        chapters: allChapterIds,
+                        onlyIds: wrongQuestions.map((item) => item.id),
+                        count: 0,
+                        order: 'seq',
+                      },
+                    },
+                    {
+                      initialAnswers: answers,
+                      initialSubjectiveDrafts: subjectiveDrafts,
+                      replace: false,
+                    },
+                  );
+                }}
+                onAddWrongToBook={(wrongQuestions, answers) => {
+                  const preview = mergeMockWrongToStore(
+                    activeStoreApi.store,
+                    wrongQuestions,
+                    answers,
+                  );
+                  activeStoreApi.update((prev) =>
+                    mergeMockWrongToStore(prev, wrongQuestions, answers).store,
+                  );
+                  if (preview.addedCount > 0) {
+                    notify(`已将 ${preview.addedCount} 道错题收入错题本`, 'success');
+                  } else {
+                    notify('本次错题均已在错题本中', 'info');
+                  }
+                  return {
+                    addedCount: preview.addedCount,
+                    alreadyInWrongCount: preview.alreadyInWrongCount,
+                  };
+                }}
+                onBackHome={exitPractice}
+              />
+            ) : (
+              <ResultView
+                spec={quizView.spec}
+                chapterById={chapterById}
+                onRetryWrong={(wrongIds) => {
+                  if (wrongIds.length === 0) return;
+                  startSessionWithConfig({
+                    kind: 'retry',
+                    title: '错题重练',
+                    opts: {
+                      mode: 'all',
+                      chapters: allChapterIds,
+                      onlyIds: wrongIds,
+                      count: 0,
+                      order: 'seq',
+                    },
+                  });
+                }}
+                onReviewSingle={(qId) => {
+                  startSessionWithConfig({
+                    kind: 'review',
+                    title: '错题重练',
+                    opts: {
+                      mode: 'all',
+                      chapters: allChapterIds,
+                      onlyIds: [qId],
+                      count: 0,
+                      order: 'seq',
+                    },
+                  });
+                }}
+                onRetryMore={() => startSessionWithConfig(quizView.spec.config)}
+                onBackHome={exitPractice}
+              />
+            )}
           </Suspense>
         )}
 

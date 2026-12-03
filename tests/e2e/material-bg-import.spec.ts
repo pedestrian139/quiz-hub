@@ -35,8 +35,7 @@ function mockMaterial(handler?: (stage: 'quiz' | 'notes' | 'outline', index: num
 
 async function prepare(page: Page) {
   await openQuizImportWorkbench(page);
-  await page.getByTestId('qi-tab-material').click();
-  await page.getByTestId('material-file-input').setInputFiles(twoFiles);
+  await page.getByTestId('bank-import-file-input').setInputFiles(twoFiles);
   await expect(page.getByTestId('material-estimate')).toContainText('预计分 2 段调用 API');
   await expect(page.getByLabel('整理为刷题题库')).toBeChecked();
   await expect(page.getByLabel('同时整理为知识点手册')).toBeChecked();
