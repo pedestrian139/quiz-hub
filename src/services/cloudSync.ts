@@ -39,6 +39,7 @@ import {
   saveCloudBank,
   saveCloudProgress,
 } from './db/cloudData';
+import { createStudyNotesSync } from './studyNotesSync';
 
 export type CloudSyncStatus = 'idle' | 'hydrating' | 'syncing' | 'synced' | 'error' | 'conflict';
 
@@ -56,6 +57,7 @@ type FailedBankOp = { kind: 'save'; bank: BankRecord; create: boolean } | { kind
 const MAX_CONFLICT_RETRIES = 3;
 const DEFAULT_DEBOUNCE_MS = 450;
 const DEFAULT_BANK_DEBOUNCE_MS = 1000;
+const STUDY_NOTES_SYNC_ERROR = '知识点手册云端同步未完成，请点击重试。';
 
 let debounceMs = DEFAULT_DEBOUNCE_MS;
 let bankDebounceOverrideMs: number | null = null;
@@ -65,6 +67,7 @@ let activeAccountId: string | null = null;
 let hydratedAccountId: string | null = null;
 let hydrationPromise: Promise<void> | null = null;
 let lifecycleListenersRegistered = false;
+let studyNotesSync: ReturnType<typeof createStudyNotesSync> | null = null;
 
 const bankRevisions = new Map<string, number>();
 const progressRevisions = new Map<string, number>();
@@ -89,12 +92,16 @@ let snapshot: CloudSyncSnapshot = {
 };
 
 function emitSnapshot(partial?: Partial<CloudSyncSnapshot>): void {
+  const notes = studyNotesSync?.state();
   snapshot = {
     ...snapshot,
     ...partial,
     accountId: activeAccountId,
-    pendingCount: pendingProgress.size + pendingBankUpdates.size + failedBankOps.size,
+    pendingCount: pendingProgress.size + pendingBankUpdates.size + failedBankOps.size + (notes?.pendingCount ?? 0),
   };
+  if (snapshot.status === 'synced' && notes?.failed) {
+    snapshot = { ...snapshot, status: 'error', message: STUDY_NOTES_SYNC_ERROR };
+  }
   for (const listener of listeners) listener();
 }
 
@@ -435,6 +442,7 @@ function ensureLifecycleListeners(): void {
   window.addEventListener('pagehide', () => {
     void flushPendingCloudWrites();
   });
+  window.addEventListener('online', () => { void studyNotesSync?.refresh(); });
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
@@ -467,7 +475,7 @@ function writeBuiltinLocalCache(scope: PracticeScope, store: UserStore): void {
 }
 
 function settledStatusUpdate(fallbackStatus: CloudSyncStatus = 'synced', message: string | null = null): void {
-  if (failedBankOps.size > 0 || pendingProgress.size > 0 || pendingBankUpdates.size > 0) {
+  if (failedBankOps.size > 0 || pendingProgress.size > 0 || pendingBankUpdates.size > 0 || studyNotesSync?.state().pendingCount) {
     return;
   }
   emitSnapshot({
@@ -477,12 +485,29 @@ function settledStatusUpdate(fallbackStatus: CloudSyncStatus = 'synced', message
   });
 }
 
+function updateStudyNotesStatus(): void {
+  const notes = studyNotesSync?.state();
+  if (!notes || snapshot.status === 'hydrating') return;
+  if (snapshot.status === 'conflict' || (snapshot.status === 'error' && snapshot.message !== STUDY_NOTES_SYNC_ERROR)) {
+    emitSnapshot();
+  } else if (notes.failed) {
+    emitSnapshot({ status: 'error', message: STUDY_NOTES_SYNC_ERROR });
+  } else if (notes.pendingCount || pendingProgress.size || pendingBankUpdates.size || failedBankOps.size) {
+    emitSnapshot({ status: 'syncing', message: null });
+  } else if (snapshot.status === 'syncing' || snapshot.message === STUDY_NOTES_SYNC_ERROR) {
+    settledStatusUpdate();
+  } else {
+    emitSnapshot();
+  }
+}
+
 function ensureAccountSession(userId: string): void {
   if (activeAccountId !== null && activeAccountId !== userId) {
     clearCloudSyncSession(activeAccountId);
   }
   if (activeAccountId !== userId) {
     activeAccountId = userId;
+    studyNotesSync = createStudyNotesSync(accountPracticeScope(userId), updateStudyNotesStatus);
   }
   ensureLifecycleListeners();
 }
@@ -493,6 +518,8 @@ export function clearCloudSyncSession(previousAccountId?: string | null): void {
   activeAccountId = null;
   hydratedAccountId = null;
   hydrationPromise = null;
+  studyNotesSync?.close();
+  studyNotesSync = null;
 
   for (const timer of progressTimers.values()) clearTimeout(timer);
   progressTimers.clear();
@@ -546,6 +573,7 @@ export async function hydrateAccountFromCloud(
       listCloudBanks(),
       listCloudProgress(),
       restoreCloudApiConfig(userId),
+      studyNotesSync?.refresh(),
     ]);
     if (epoch !== sessionEpoch) return;
 
@@ -902,7 +930,9 @@ export async function hydrateAccountFromCloud(
         status: 'error',
         message: '部分云端数据读取失败，请点击重试。',
       });
-    } else if (failedBankOps.size > 0 || pendingProgress.size > 0 || pendingBankUpdates.size > 0) {
+    } else if (studyNotesSync?.state().failed) {
+      emitSnapshot({ status: 'error', message: STUDY_NOTES_SYNC_ERROR });
+    } else if (failedBankOps.size > 0 || pendingProgress.size > 0 || pendingBankUpdates.size > 0 || studyNotesSync?.state().pendingCount) {
       emitSnapshot({ status: snapshot.status === 'conflict' ? 'conflict' : 'syncing' });
     } else {
       emitSnapshot({
@@ -919,6 +949,13 @@ export async function hydrateAccountFromCloud(
   } finally {
     if (hydrationPromise === run) hydrationPromise = null;
   }
+}
+
+export function queueCloudStudyNoteSave(scope: PracticeScope, bankId: string): void {
+  const userId = accountIdFromScope(scope);
+  if (!userId || !isDatabaseConfigured() || (activeAccountId && activeAccountId !== userId)) return;
+  ensureAccountSession(userId);
+  studyNotesSync?.queueSave(bankId);
 }
 
 async function writeAccountApiConfig(scope: AccountPracticeScope, config: ApiConfig | null): Promise<void> {
@@ -1411,6 +1448,7 @@ export async function flushPendingCloudWrites(): Promise<void> {
   if (!isDatabaseConfigured() || !activeAccountId) return;
   const userId = activeAccountId;
   const scope = accountPracticeScope(userId);
+  const notesFlush = studyNotesSync?.flush();
 
   const bankTimerIds = Array.from(bankUpdateTimers.keys());
   for (const bankId of bankTimerIds) {
@@ -1443,13 +1481,18 @@ export async function flushPendingCloudWrites(): Promise<void> {
   const progressBankIds = new Set([...pendingProgress.keys(), ...activeProgressFlushes.keys()]);
   await Promise.all(Array.from(progressBankIds, (bankId) => flushProgressForBank(userId, bankId)));
   await Promise.all(Array.from(activeBankWrites.values()));
+  await notesFlush;
 }
 
 export async function retryCloudSync(userId: string): Promise<void> {
   if (!isDatabaseConfigured()) return;
   ensureAccountSession(userId);
+  const epoch = sessionEpoch;
   await flushPendingCloudWrites();
+  if (epoch !== sessionEpoch) return;
   if (failedBankOps.size === 0 && pendingProgress.size === 0 && pendingBankUpdates.size === 0) {
     await hydrateAccountFromCloud(userId, { force: true });
+  } else {
+    await studyNotesSync?.refresh();
   }
 }

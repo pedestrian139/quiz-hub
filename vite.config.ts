@@ -5,32 +5,23 @@ export default defineConfig({
   base: process.env.CF_PAGES === '1' ? '/' : './',
   plugins: [react()],
   build: {
-    chunkSizeWarningLimit: 600,
     rolldownOptions: {
       output: {
-        manualChunks(id) {
-          if (id.includes('node_modules/xlsx') || id.includes('node_modules\\xlsx')) return 'importer-xlsx';
-          if (id.includes('node_modules/mammoth') || id.includes('node_modules\\mammoth')) return 'importer-docx';
-          if (
-            id.includes('node_modules/katex') ||
-            id.includes('node_modules\\katex') ||
-            id.includes('node_modules/marked') ||
-            id.includes('node_modules\\marked') ||
-            id.includes('node_modules/dompurify') ||
-            id.includes('node_modules\\dompurify')
-          ) {
-            return 'rich-content';
-          }
-          if (id.includes('node_modules')) {
-            return 'vendor';
-          }
-          if (id.endsWith('/src/data/bank.json') || id.endsWith('\\src\\data\\bank.json')) {
-            return 'bank-data';
-          }
-          if (id.endsWith('/src/data/notes.json') || id.endsWith('\\src\\data\\notes.json')) {
-            return 'notes-data';
-          }
-          return undefined;
+        strictExecutionOrder: true,
+        codeSplitting: {
+          // Keep route-only dependencies from pulling React or document parsers into their chunks.
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: 'vendor-react', test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/ },
+            { name: 'vendor-motion', test: /[\\/]node_modules[\\/](?:motion|motion-dom|motion-utils|framer-motion)[\\/]/ },
+            { name: 'vendor-supabase', test: /[\\/]node_modules[\\/]@supabase[\\/]/ },
+            { name: 'vendor-katex', test: /[\\/]node_modules[\\/]katex[\\/]/ },
+            { name: 'vendor-markdown', test: /[\\/]node_modules[\\/](?:marked|dompurify)[\\/]/ },
+            { name: 'importer-docx', test: /[\\/]node_modules[\\/]mammoth[\\/]/ },
+            { name: 'importer-xlsx', test: /[\\/]node_modules[\\/]xlsx[\\/]/ },
+            { name: 'bank-data', test: /[\\/]src[\\/]data[\\/]bank\.json$/ },
+            { name: 'notes-data', test: /[\\/]src[\\/]data[\\/]notes\.json$/ },
+          ],
         },
       },
     },
