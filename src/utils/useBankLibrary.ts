@@ -4,8 +4,10 @@ import {
   BUILTIN_PROGRESS_SYNCED_EVENT,
   isAccountPracticeScope,
   notifyBuiltinProgressSynced,
+  practiceStorageKey,
   type PracticeScope,
 } from '../core/practiceScope';
+import { applyQuestionEditToBankData, type QuestionEditPatch } from '../core/questionEdit';
 import { createEmptyStore, resetStore, saveStore } from '../core/storage';
 import type { StoreApi } from '../hooks/usePersistentStore';
 import { usePracticeScope } from '../hooks/practiceScope';
@@ -17,7 +19,7 @@ import {
   syncCloudBankUpdate,
   syncCloudProgressReset,
 } from '../services/cloudSync';
-import type { UserStore } from '../types/quiz';
+import type { ChapterMeta, Question, UserStore } from '../types/quiz';
 import {
   dedupeBanksById,
   dedupeSwitchableBanks,
@@ -56,6 +58,64 @@ export interface BankLibraryApi {
     content: string,
     model?: string,
   ) => Promise<void>;
+  updateQuestion: (
+    bankId: string,
+    questionId: string,
+    patch: QuestionEditPatch,
+  ) => Promise<Question>;
+}
+
+const BUILTIN_QUESTION_OVERRIDES_BASE_KEY = 'quizhub:builtin-question-overrides';
+
+interface BuiltinBankOverride {
+  questions: Record<string, Question>;
+  chapters?: ChapterMeta[];
+}
+
+function loadBuiltinOverrides(scope: PracticeScope): Record<string, BuiltinBankOverride> {
+  try {
+    const key = practiceStorageKey(BUILTIN_QUESTION_OVERRIDES_BASE_KEY, scope);
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, BuiltinBankOverride>;
+  } catch {
+    return {};
+  }
+}
+
+function saveBuiltinOverrides(
+  scope: PracticeScope,
+  overrides: Record<string, BuiltinBankOverride>,
+): void {
+  try {
+    const key = practiceStorageKey(BUILTIN_QUESTION_OVERRIDES_BASE_KEY, scope);
+    if (Object.keys(overrides).length === 0) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, JSON.stringify(overrides));
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
+}
+
+function applyBuiltinQuestionOverride(
+  bank: BankRecord,
+  override?: BuiltinBankOverride,
+): BankRecord {
+  if (!override) return bank;
+  const nextQuestions = bank.data.questions.map((q) => override.questions[q.id] ?? q);
+  const nextChapters = override.chapters ?? bank.data.chapters;
+  return {
+    ...bank,
+    data: {
+      ...bank.data,
+      chapters: nextChapters,
+      questions: nextQuestions,
+    },
+  };
 }
 
 function sortLibraryBanks(customBanks: BankRecord[]): BankRecord[] {
@@ -96,6 +156,17 @@ export function useBankLibrary(): BankLibraryApi {
   const bankWriteQueuesRef = useRef<Map<string, Promise<unknown>>>(new Map());
   const activeTouchedRef = useRef(false);
   const mountedRef = useRef(false);
+  const [builtinOverrides, setBuiltinOverrides] = useState<Record<string, BuiltinBankOverride>>(() =>
+    loadBuiltinOverrides(scope),
+  );
+  const builtinOverridesRef = useRef(builtinOverrides);
+  builtinOverridesRef.current = builtinOverrides;
+
+  useEffect(() => {
+    const loaded = loadBuiltinOverrides(scope);
+    builtinOverridesRef.current = loaded;
+    setBuiltinOverrides(loaded);
+  }, [scope]);
 
   const persistLegacyAiCleanup = useCallback(() => {
     dirtyProgressRef.current.delete(BUILTIN_AI_BANK_ID);
@@ -703,17 +774,75 @@ export function useBankLibrary(): BankLibraryApi {
     [bankDb, enqueueBankJob, persistProgressFor, scope],
   );
 
+  const updateQuestion = useCallback(
+    async (
+      bankId: string,
+      questionId: string,
+      patch: QuestionEditPatch,
+    ): Promise<Question> => {
+      if (isBuiltinBankId(bankId)) {
+        const baseRecord = bankId === BUILTIN_AI_BANK_ID ? BUILTIN_AI_BANK : BUILTIN_GUIDE_BANK;
+        const effectiveRecord = applyBuiltinQuestionOverride(
+          baseRecord,
+          builtinOverridesRef.current[bankId],
+        );
+        const edited = applyQuestionEditToBankData(effectiveRecord.data, questionId, patch);
+        const prevBankOverride = builtinOverridesRef.current[bankId] ?? { questions: {} };
+        const nextOverrides: Record<string, BuiltinBankOverride> = {
+          ...builtinOverridesRef.current,
+          [bankId]: {
+            questions: {
+              ...prevBankOverride.questions,
+              [questionId]: edited.question,
+            },
+            chapters: edited.bankData.chapters,
+          },
+        };
+        builtinOverridesRef.current = nextOverrides;
+        setBuiltinOverrides(nextOverrides);
+        saveBuiltinOverrides(scope, nextOverrides);
+        return edited.question;
+      }
+
+      return enqueueBankJob(bankId, async () => {
+        const latestInRef = banksRef.current.find((b) => b.id === bankId);
+        if (!latestInRef || latestInRef.builtin) {
+          throw new Error('题库已不存在。');
+        }
+        const edited = applyQuestionEditToBankData(latestInRef.data, questionId, patch);
+        const nextBank: BankRecord = {
+          ...latestInRef,
+          updatedAt: Math.max(Date.now(), latestInRef.updatedAt + 1),
+          data: edited.bankData,
+        };
+        const saved = await bankDb.saveCustomBank(nextBank, { requireStorage: true });
+        if (mountedRef.current) {
+          const syncedList = sortLibraryBanks(
+            banksRef.current.map((b) => (b.id === saved.id ? saved : b)),
+          );
+          banksRef.current = syncedList;
+          setBanks(syncedList);
+        }
+        if (isAccountPracticeScope(scope)) {
+          queueCloudBankUpdate(scope, saved);
+        }
+        return edited.question;
+      });
+    },
+    [bankDb, enqueueBankJob, scope],
+  );
+
   const hasCustomLegacyAiClone = useMemo(
     () => Boolean(findCustomLegacyAiBank(banks)),
     [banks],
   );
   const legacyAvailable =
     !hasCustomLegacyAiClone && canRestoreLegacyBank(scope, progressByBank[BUILTIN_AI_BANK_ID]);
-  const switchableBanks = useMemo(
-    () =>
-      dedupeSwitchableBanks(legacyAvailable ? [...banks, BUILTIN_AI_BANK] : banks, activeBankId),
-    [activeBankId, banks, legacyAvailable],
-  );
+  const switchableBanks = useMemo(() => {
+    const raw = dedupeSwitchableBanks(legacyAvailable ? [...banks, BUILTIN_AI_BANK] : banks, activeBankId);
+    if (Object.keys(builtinOverrides).length === 0) return raw;
+    return raw.map((b) => (isBuiltinBankId(b.id) ? applyBuiltinQuestionOverride(b, builtinOverrides[b.id]) : b));
+  }, [activeBankId, banks, builtinOverrides, legacyAvailable]);
   const activeBank = useMemo(
     () => switchableBanks.find((b) => b.id === activeBankId) ?? BUILTIN_GUIDE_BANK,
     [activeBankId, switchableBanks],
@@ -743,5 +872,6 @@ export function useBankLibrary(): BankLibraryApi {
     clearBankProgress,
     updateActiveProgress,
     saveQuestionAiAnalysis,
+    updateQuestion,
   };
 }

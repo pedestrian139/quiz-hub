@@ -91,6 +91,7 @@ interface QuizHomeProps {
   onOpenImport: (tab?: ImportModalTab) => void;
   onStartMode: (mode: 'all' | QuestionType, matchingCount: number) => void;
   onStartMockExam?: (config: MockExamConfig) => void;
+  onStartRecite?: () => void;
   onNavigate: (route: Route) => void;
   onImportStore: (next: UserStore) => void;
   onResetStore: () => void;
@@ -109,6 +110,7 @@ export function QuizHome({
   onOpenImport,
   onStartMode,
   onStartMockExam,
+  onStartRecite,
   onNavigate,
 }: QuizHomeProps) {
   const { bank, questions, chapters, counts } = viewModel;
@@ -296,6 +298,40 @@ export function QuizHome({
                     </span>
                     <span className="mode-card__arrow" aria-hidden="true">
                       配置 <Icon name="arrowRight" size={15} />
+                    </span>
+                  </div>
+                </button>
+              )}
+              {card.mode === 'all' && (
+                <button
+                  type="button"
+                  data-testid="mode-recite"
+                  className={`mode-card mode-card--ok${count === 0 ? ' is-empty' : ''}`}
+                  disabled={count === 0}
+                  onClick={() => {
+                    if (count > 0) onStartRecite?.();
+                  }}
+                >
+                  <div className="mode-card__header">
+                    <div className="mode-card__title-group">
+                      <span className="mode-card__icon" aria-hidden="true">
+                        <Icon name="book" size={20} />
+                      </span>
+                      <span className="mode-card__title">背题模式</span>
+                    </div>
+                    <span className="mode-card__count pill pill--ok">
+                      {count} 题
+                    </span>
+                  </div>
+                  <p className="mode-card__desc">
+                    直接高亮正确答案并默认展开解析，配合 ← / → 考前极速过题
+                  </p>
+                  <div className="mode-card__footer">
+                    <span className="mode-card__acc mode-card__acc--muted">
+                      {count === 0 ? '当前筛选无匹配题目' : '高亮答案 · 不计入错题与统计'}
+                    </span>
+                    <span className="mode-card__arrow" aria-hidden="true">
+                      背题 <Icon name="arrowRight" size={15} />
                     </span>
                   </div>
                 </button>

@@ -777,6 +777,21 @@ function AppShell() {
     [filters, startSessionWithConfig],
   );
 
+  const handleStartRecite = useCallback(() => {
+    startSessionWithConfig({
+      kind: 'recite',
+      mode: 'recite',
+      title: '背题模式',
+      opts: {
+        mode: 'all',
+        chapters: filters.chapters,
+        origins: filters.origin === 'all' ? undefined : [filters.origin],
+        count: filters.count,
+        order: filters.order,
+      },
+    });
+  }, [filters, startSessionWithConfig]);
+
   const handleStartSearchPractice = useCallback((ids: string[]) => {
     closeSearch();
     startSessionWithConfig({
@@ -947,6 +962,7 @@ function AppShell() {
             onOpenImport={library.openImportModal}
             onStartMode={handleStartMode}
             onStartMockExam={handleStartMockExam}
+            onStartRecite={handleStartRecite}
             onNavigate={navigate}
             onImportStore={(next) => activeStoreApi.commit(next)}
             onResetStore={() => activeStoreApi.wipe()}
@@ -961,6 +977,7 @@ function AppShell() {
               spec={quizView.spec}
               bankId={library.activeBankId}
               bankName={library.activeBank.name}
+              chapters={viewModel.chapters}
               chapterById={chapterById}
               questionsById={questionsById}
               store={activeStoreApi.store}
@@ -968,6 +985,9 @@ function AppShell() {
               onSaveAiAnalysis={(qId, content, model) =>
                 library.saveQuestionAiAnalysis(library.activeBankId, qId, content, model)
               }
+              onUpdateQuestion={async (qId, patch) => {
+                await library.updateQuestion(library.activeBankId, qId, patch);
+              }}
               onNotify={notify}
               onExit={quizView.spec.config.mode === 'mock_review' ? handleBack : exitPractice}
               onFinish={(resultSpec) => {
