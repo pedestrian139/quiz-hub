@@ -36,9 +36,8 @@ import {
   requestOpenApiSettings,
   subscribeApiConfig,
   type ApiConfig,
-} from './services';
+} from './services/apiConfig';
 import { Icon } from './components/Icons';
-import { RichContent } from './components/RichContent';
 import { pageForRoute, useViewHistory } from './hooks/useViewHistory';
 import type { Route } from './router/useHashRoute';
 import { HubPage } from './pages/HubPage';
@@ -59,6 +58,7 @@ const QuizSession = lazy(() => import('./pages/QuizSession').then((module) => ({
 const ApiSettingsModal = lazy(() => import('./components/ApiSettings/ApiSettingsModal').then((module) => ({ default: module.ApiSettingsModal })));
 const SpotlightSearchModal = lazy(() => import('./components/Search/SpotlightSearchModal').then((module) => ({ default: module.SpotlightSearchModal })));
 const RightSidebar = lazy(() => import('./components/Sidebar/RightSidebar').then((module) => ({ default: module.RightSidebar })));
+const RichContent = lazy(() => import('./components/RichContent').then((module) => ({ default: module.RichContent })));
 
 function useOverlayMount(open: boolean): boolean {
   const [mounted, setMounted] = useState(open);
@@ -617,6 +617,18 @@ function AppShell() {
     () => computeHomeStats(questions, activeStoreApi.store),
     [activeStoreApi.store, questions],
   );
+  const sidebarBanks = useMemo(() => {
+    if (!sidebarOpen || !library.ready) return undefined;
+    return library.switchableBanks.map(({ id, name, data }) => {
+      const progress = library.progressByBank[id];
+      return {
+        id,
+        name,
+        practiced: progress ? computeHomeStats(data.questions, progress).practicedCount : 0,
+        total: data.questions.length,
+      };
+    });
+  }, [sidebarOpen, library.ready, library.switchableBanks, library.progressByBank]);
 
   const quizActions = useMemo<QuizActions>(
     () => ({
@@ -740,9 +752,14 @@ function AppShell() {
 
   const handleSwitchBank = useCallback(
     (bankId: string) => {
-      void library.switchBank(bankId);
+      if (bankId === library.activeBankId) return;
+      if (quizView && quizView.type !== 'home') {
+        openView(pageForRoute('quiz'), { replace: true });
+        window.scrollTo(0, 0);
+      }
+      void library.switchBank(bankId).catch(() => notify('题库已切换，但无法保存到此浏览器。', 'error'));
     },
-    [library],
+    [library, notify, openView, quizView],
   );
 
   return (
@@ -775,6 +792,8 @@ function AppShell() {
             apiConfig={apiConfig}
             onOpenApiSettings={() => setApiModalOpen(true)}
             bank={library.ready ? { id: library.activeBankId, name: library.activeBank.name, practiced: homeStats.practicedCount, total: homeStats.totalCount, store: activeStoreApi.store } : undefined}
+            banks={sidebarBanks}
+            onSwitchBank={handleSwitchBank}
             onImportProgress={(bankId, next) => {
               if (bankId !== library.activeBankId || !activeStoreApi.commit(next)) throw new Error('Progress write failed');
             }}
@@ -882,68 +901,72 @@ function AppShell() {
         )}
 
         {library.ready && quizView?.type === 'result' && (
-          <ResultView
-            spec={quizView.spec}
-            chapterById={chapterById}
-            onRetryWrong={(wrongIds) => {
-              if (wrongIds.length === 0) return;
-              startSessionWithConfig({
-                kind: 'retry',
-                title: '错题重练',
-                opts: {
-                  mode: 'all',
-                  chapters: allChapterIds,
-                  onlyIds: wrongIds,
-                  count: 0,
-                  order: 'seq',
-                },
-              });
-            }}
-            onReviewSingle={(qId) => {
-              startSessionWithConfig({
-                kind: 'review',
-                title: '错题重练',
-                opts: {
-                  mode: 'all',
-                  chapters: allChapterIds,
-                  onlyIds: [qId],
-                  count: 0,
-                  order: 'seq',
-                },
-              });
-            }}
-            onRetryMore={() => startSessionWithConfig(quizView.spec.config)}
-            onBackHome={exitPractice}
-          />
+          <Suspense fallback={<p className="page-wrap" role="status">正在读取练习结果…</p>}>
+            <ResultView
+              spec={quizView.spec}
+              chapterById={chapterById}
+              onRetryWrong={(wrongIds) => {
+                if (wrongIds.length === 0) return;
+                startSessionWithConfig({
+                  kind: 'retry',
+                  title: '错题重练',
+                  opts: {
+                    mode: 'all',
+                    chapters: allChapterIds,
+                    onlyIds: wrongIds,
+                    count: 0,
+                    order: 'seq',
+                  },
+                });
+              }}
+              onReviewSingle={(qId) => {
+                startSessionWithConfig({
+                  kind: 'review',
+                  title: '错题重练',
+                  opts: {
+                    mode: 'all',
+                    chapters: allChapterIds,
+                    onlyIds: [qId],
+                    count: 0,
+                    order: 'seq',
+                  },
+                });
+              }}
+              onRetryMore={() => startSessionWithConfig(quizView.spec.config)}
+              onBackHome={exitPractice}
+            />
+          </Suspense>
         )}
 
         {library.ready && (route === 'wrong' || route === 'fav') && (
-          <QuestionListView
-            kind={route}
-            bankName={library.activeBank.name}
-            questions={questions}
-            chapterById={chapterById}
-            store={activeStoreApi.store}
-            onRedoAll={(ids) => {
-              startSessionWithConfig({
-                kind: route === 'wrong' ? 'wrong' : 'fav',
-                title: route === 'wrong' ? '错题重练' : '收藏重练',
-                opts: {
-                  mode: 'all',
-                  chapters: allChapterIds,
-                  onlyIds: ids,
-                  count: 0,
-                  order: 'seq',
-                },
-              });
-            }}
-            onClearWrong={() => {
-              activeStoreApi.update(clearWrongRecords);
-              notify('已清空当前题库错题记录，收藏夹保持不变', 'info');
-            }}
-            onToggleFav={(id) => quizActions.toggleFav(id)}
-            onGoQuizHome={() => navigate('quiz')}
-          />
+          <Suspense fallback={<p className="page-wrap" role="status">正在读取题目…</p>}>
+            <QuestionListView
+              kind={route}
+              bankName={library.activeBank.name}
+              questions={questions}
+              chapterById={chapterById}
+              store={activeStoreApi.store}
+              onRedoAll={(ids) => {
+                startSessionWithConfig({
+                  kind: route === 'wrong' ? 'wrong' : 'fav',
+                  title: route === 'wrong' ? '错题重练' : '收藏重练',
+                  opts: {
+                    mode: 'all',
+                    chapters: allChapterIds,
+                    onlyIds: ids,
+                    count: 0,
+                    order: 'seq',
+                  },
+                });
+              }}
+              onClearWrong={() => {
+                activeStoreApi.update(clearWrongRecords);
+                notify('已清空当前题库错题记录，收藏夹保持不变', 'info');
+              }}
+              onToggleFav={(id) => quizActions.toggleFav(id)}
+              onGoQuizHome={() => navigate('quiz')}
+            />
+          </Suspense>
         )}
 
         {library.ready && route === 'notes' && (

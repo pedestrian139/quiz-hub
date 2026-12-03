@@ -212,8 +212,8 @@ test.describe('V2 API Integration (feat/api-integration)', () => {
       await openApiSettingsModal(page);
       const modal = page.getByTestId('api-settings-modal');
       await expect(modal).toBeVisible();
-      await assertFullLayoutAudit(page);
       await closeMobileSidebar(page);
+      await assertFullLayoutAudit(page);
 
       const closeRect = await page.getByTestId('api-settings-close').boundingBox();
       expect(closeRect?.width).toBeCloseTo(36, 0);

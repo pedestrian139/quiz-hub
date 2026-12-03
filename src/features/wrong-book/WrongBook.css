@@ -827,6 +827,9 @@
   font-weight: 650;
 }
 
+[data-theme='dark'] .wb-explanation__answer,
+[data-theme='dark'] .wb-feedback--ok { color: var(--apple-ok); }
+
 .wb-practice-card__footer {
   display: flex;
   align-items: center;
