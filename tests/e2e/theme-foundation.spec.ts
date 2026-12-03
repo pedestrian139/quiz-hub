@@ -8,6 +8,7 @@ import {
   btnStar,
   closeMobileSidebar,
   gotoRoute,
+  isMobileViewport,
   modeCard,
   openApiSettingsModal,
   openMobileSidebar,
@@ -307,7 +308,12 @@ test.describe('Apple Light & BMW Dark Theme Audit', () => {
       await switchThemeMode(page, theme);
       const hero = page.locator('.hero-card--quiz');
       await expect(hero).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(26, 26, 26)');
-      await expect(hero).toContainText('1 / 0 判断、Enter 提交 / 下一题、← / → 切题');
+      if (isMobileViewport(page)) {
+        await expect(hero).toContainText('选择目标题库与范围，点击任一题型卡片即可开始练习，支持 AI 深度解析。');
+        await expect(hero).not.toContainText(/1–4|1 \/ 0 判断|Enter 提交/);
+      } else {
+        await expect(hero).toContainText('1 / 0 判断、Enter 提交 / 下一题、← / → 切题');
+      }
       await expect(hero).not.toContainText(/空格看答案|T\/F/);
       for (const id of ['done', 'acc', 'wrong', 'fav']) {
         await expect(page.getByTestId(`stat-${id}`)).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(38, 38, 38)');

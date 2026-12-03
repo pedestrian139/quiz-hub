@@ -66,10 +66,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  padding: 12px 14px 18px;
+  padding: 14px 14px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 14px;
 }
 
 .right-sidebar__section-title {
@@ -328,7 +329,7 @@ body:has(.clear-progress-backdrop:not([data-fluid-exiting])) { overflow: hidden;
 }
 
 .right-sidebar__account {
-  margin-top: auto;
+  margin-top: 0;
 }
 
 .right-sidebar__account-card {
@@ -505,14 +506,18 @@ html[data-theme='dark'] .right-sidebar__avatar {
 .right-sidebar__account-action {
   width: 100%;
   min-height: 38px;
-  padding: 6px 10px;
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border-radius: var(--apple-radius-sm);
   border: 1px solid var(--apple-border-subtle);
   background: var(--apple-bg-surface);
   color: var(--apple-text-primary);
   font-size: 13px;
   font-weight: 560;
-  text-align: left;
+  text-align: center;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
@@ -526,6 +531,7 @@ html[data-theme='dark'] .right-sidebar__avatar {
 }
 
 .right-sidebar__account-action--danger {
+  margin-top: auto;
   color: var(--apple-bad-text);
   border-color: var(--apple-bad-border);
 }

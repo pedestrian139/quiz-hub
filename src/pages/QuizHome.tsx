@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { HomeStats, QuestionType, UserStore } from '../types/quiz';
 import { getAccuracyTone } from '../core/questionUtils';
 import { computeModeStats } from '../core/quizEngine';
@@ -11,6 +11,15 @@ import { BankSwitcher } from '../components/workbench/BankSwitcher';
 import { WorkbenchFilterBar } from '../components/workbench/WorkbenchFilterBar';
 import { matchingModes } from '../components/workbench/workbenchFilters';
 import type { FilterState, Notify } from './quizTypes';
+
+const TOUCH_OR_MOBILE_QUERY = '(max-width: 767px), (hover: none) and (pointer: coarse)';
+
+function readTouchOrMobile(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return Boolean(window.matchMedia(TOUCH_OR_MOBILE_QUERY).matches);
+}
 
 interface ModeCardDef {
   mode: 'all' | QuestionType;
@@ -102,6 +111,16 @@ export function QuizHome({
   const { bank, questions, chapters, counts } = viewModel;
   const matchingCounts = useMemo(() => matchingModes(questions, filters), [questions, filters]);
   const accuracyTone = getAccuracyTone(stats.accuracyPct, stats.practicedCount);
+  const [isTouchOrMobile, setIsTouchOrMobile] = useState<boolean>(readTouchOrMobile);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const media = window.matchMedia(TOUCH_OR_MOBILE_QUERY);
+    const update = () => setIsTouchOrMobile(Boolean(media.matches));
+    update();
+    media.addEventListener?.('change', update);
+    return () => media.removeEventListener?.('change', update);
+  }, []);
 
   const modeStatsMap = useMemo(() => {
     return {
@@ -131,7 +150,18 @@ export function QuizHome({
           {bank.name} · <span className="hero-title__accent">刷题工作台</span>
         </h1>
         <p className="hero-subtitle">
-          支持键盘快捷键（1–4 / A–D 选项、1 / 0 判断、Enter 提交 / 下一题、← / → 切题）与 AI 深度解析。
+          {isTouchOrMobile ? (
+            '选择目标题库与范围，点击任一题型卡片即可开始练习，支持 AI 深度解析。'
+          ) : (
+            <>
+              <span className="shortcut-only-copy">
+                支持键盘快捷键（1–4 / A–D 选项、1 / 0 判断、Enter 提交 / 下一题、← / → 切题）与 AI 深度解析。
+              </span>
+              <span className="touch-only-copy">
+                选择目标题库与范围，点击任一题型卡片即可开始练习，支持 AI 深度解析。
+              </span>
+            </>
+          )}
         </p>
 
         <div className="bank-switcher-bar" aria-label="切换当前练习题库">

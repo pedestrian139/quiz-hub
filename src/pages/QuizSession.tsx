@@ -888,9 +888,6 @@ export function QuizSession({
                         <Icon name={val ? 'check' : 'x'} size={18} strokeWidth={2.4} />
                       </motion.span>
                       <span>{val ? '正确' : '错误'}</span>
-                      <kbd className="tf-btn__kbd" aria-hidden="true">
-                        {val ? '1' : '0'}
-                      </kbd>
                     </motion.button>
                   );
                 })}
