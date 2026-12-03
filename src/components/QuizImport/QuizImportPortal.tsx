@@ -1,5 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
-import { usePracticeScope } from '../../hooks/practiceScope';
+import { useEffect, useState } from 'react';
 import { buildQuestionContentToken } from '../../core/bankDedup';
 import { computeHomeStats } from '../../core/quizEngine';
 import { safeConfirm } from '../../pages/quizTypes';
@@ -18,16 +17,7 @@ import { ImportWorkbench } from './ImportWorkbench';
 import { FluidModal, FluidModalSurface, FluidSegment, FluidSegmented, useModalFocus } from '../motion';
 import './QuizImport.css';
 
-type PortalTab = ImportModalTab | 'material';
-const MaterialImportPanel = lazy(() => import('./MaterialImportPanel').then((module) => ({ default: module.MaterialImportPanel })));
-
-interface MaterialPortalProps {
-  materialRequest?: number;
-  apiReady?: boolean;
-  onMaterialEnter?: () => void;
-  onMaterialAbort?: (taskId: string) => void;
-  onMaterialImported?: (name: string) => void;
-}
+type PortalTab = ImportModalTab;
 
 function downloadShareJson(bank: BankRecord): void {
   const payload = exportBankSharePackage(bank);
@@ -48,7 +38,7 @@ function downloadShareJson(bank: BankRecord): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-interface QuizImportPortalInnerProps extends MaterialPortalProps {
+interface QuizImportPortalInnerProps {
   library: BankLibraryApi;
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -64,13 +54,7 @@ function QuizImportPortalInner({
   initialTab,
   onOpenDefault,
   hideLauncher = false,
-  materialRequest,
-  apiReady = false,
-  onMaterialEnter,
-  onMaterialAbort,
-  onMaterialImported,
 }: QuizImportPortalInnerProps) {
-  const scope = usePracticeScope();
   const dialogRef = useModalFocus(open);
   const [tab, setTab] = useState<PortalTab>(initialTab);
   const [toast, setToast] = useState<{ msg: string; tone: 'info' | 'success' | 'error' } | null>(
@@ -93,21 +77,9 @@ function QuizImportPortalInner({
 
   useEffect(() => {
     if (open) {
-      setTab(materialRequest ? 'material' : initialTab);
+      setTab(initialTab);
     }
-  }, [open, initialTab, materialRequest]);
-
-  useEffect(() => {
-    if (!open) return;
-    const closeAfterFocusLoss = (event: KeyboardEvent) => {
-      // Replacing the start button with progress can leave focus on the document body.
-      if (event.key === 'Escape' && !event.defaultPrevented && document.activeElement === document.body) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener('keydown', closeAfterFocusLoss);
-    return () => window.removeEventListener('keydown', closeAfterFocusLoss);
-  }, [open, setOpen]);
+  }, [open, initialTab]);
 
   useEffect(() => {
     if (library.migratedFromV1) {
@@ -266,20 +238,6 @@ function QuizImportPortalInner({
               <button
                 type="button"
                 role="tab"
-                aria-selected={tab === 'material'}
-                data-testid="qi-tab-material"
-                className={`qi-tab fluid-segment-host${tab === 'material' ? ' is-active' : ''}`}
-                onClick={() => {
-                  onMaterialEnter?.();
-                  setTab('material');
-                }}
-              >
-                {tab === 'material' && <FluidSegment layoutId="quiz-import-pill" />}
-                全格式资料 AI 整理
-              </button>
-              <button
-                type="button"
-                role="tab"
                 aria-selected={tab === 'banks'}
                 data-testid="qi-tab-banks"
                 className={`qi-tab fluid-segment-host${tab === 'banks' ? ' is-active' : ''}`}
@@ -413,21 +371,6 @@ function QuizImportPortalInner({
                     }
                   }}
                 />
-              )}
-
-              {tab === 'material' && (
-                <Suspense fallback={<p role="status">正在打开资料整理…</p>}>
-                  <MaterialImportPanel
-                    scope={scope} apiReady={apiReady} library={library}
-                    onMinimize={() => setOpen(false)}
-                    onAbort={(taskId) => onMaterialAbort?.(taskId)}
-                    onImported={(name) => {
-                      if (onMaterialImported) onMaterialImported(name);
-                      else notify(`已将整理结果保存到《${name}》`, 'success');
-                      setOpen(false);
-                    }}
-                  />
-                </Suspense>
               )}
 
               {tab === 'banks' && (
@@ -722,12 +665,11 @@ function QuizImportPortalInner({
   );
 }
 
-function QuizImportPortalStandalone(props: MaterialPortalProps) {
+function QuizImportPortalStandalone() {
   const library = useBankLibrary();
   const [open, setOpen] = useState(false);
   return (
     <QuizImportPortalInner
-      {...props}
       library={library}
       open={open}
       setOpen={setOpen}
@@ -736,12 +678,11 @@ function QuizImportPortalStandalone(props: MaterialPortalProps) {
   );
 }
 
-export function QuizImportPortal({ hideLauncher = false, ...props }: MaterialPortalProps & { hideLauncher?: boolean } = {}) {
+export function QuizImportPortal({ hideLauncher = false }: { hideLauncher?: boolean } = {}) {
   const ctx = useOptionalBankLibraryContext();
   if (ctx) {
     return (
       <QuizImportPortalInner
-        {...props}
         library={ctx}
         open={ctx.importModalOpen}
         setOpen={ctx.setImportModalOpen}
@@ -751,5 +692,5 @@ export function QuizImportPortal({ hideLauncher = false, ...props }: MaterialPor
       />
     );
   }
-  return <QuizImportPortalStandalone {...props} />;
+  return <QuizImportPortalStandalone />;
 }
