@@ -106,6 +106,89 @@
 }
 .right-sidebar__progress [role='progressbar'] span { display: block; height: 100%; background: var(--apple-accent-solid); }
 [data-theme='dark'] .right-sidebar__progress [role='progressbar'] span { background: var(--bmw-m-progress, var(--apple-accent-solid)); }
+
+.right-sidebar__bank-toggle,
+.right-sidebar__bank-option,
+.right-sidebar__bank-import {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--apple-radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.right-sidebar__bank-toggle,
+.right-sidebar__bank-option { justify-content: space-between; }
+.right-sidebar__bank-toggle { min-height: 36px; }
+.right-sidebar__bank-toggle strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.right-sidebar__bank-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--apple-border-subtle);
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-bg-subtle);
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+}
+
+.right-sidebar__bank-picker {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: -6px;
+  transition: grid-template-rows 180ms ease;
+}
+
+.right-sidebar__bank-picker[data-expanded='true'] { grid-template-rows: 1fr; }
+.right-sidebar__bank-picker-clip { min-height: 0; overflow: hidden; }
+.right-sidebar__bank-list {
+  margin: 6px 0 0;
+  padding: 4px 0 0;
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  border-top: 1px solid var(--apple-border-subtle);
+  list-style: none;
+}
+
+.right-sidebar__bank-option,
+.right-sidebar__bank-import { min-height: 44px; }
+.right-sidebar__bank-option-label {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.right-sidebar__bank-option small { color: var(--apple-text-tertiary); }
+.right-sidebar__bank-option[aria-current] { background: var(--apple-accent-soft); }
+.right-sidebar__bank-option svg { flex: none; color: var(--bmw-focus-border, var(--apple-accent)); }
+.right-sidebar__bank-import { color: var(--apple-accent-text); font-size: 13px; }
+.right-sidebar__bank-toggle:hover,
+.right-sidebar__bank-option:hover,
+.right-sidebar__bank-import:hover { background: var(--apple-bg-hover); }
+
+@media (prefers-reduced-motion: reduce) {
+  .right-sidebar__bank-picker { transition: none; }
+}
+
 .right-sidebar__tool-item.right-sidebar__danger { color: var(--apple-bad-text); }
 @media (min-width: 768px) {
   .right-sidebar__section.right-sidebar__mobile-nav { display: none; }
