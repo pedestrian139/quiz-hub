@@ -6,11 +6,11 @@ import {
   buildNotesChunkPrompt, buildOutlinePrompt, buildQuizChunkPrompt, MATERIAL_PROMPT_VERSION, type MaterialPrompt,
 } from '../prompts';
 import {
-  createTaskPersistence, type MaterialTaskCheckpoint, type MaterialTaskStage, type TaskPersistence,
+  createTaskPersistence, materialTaskPersistence, type MaterialTaskCheckpoint, type MaterialTaskStage, type TaskPersistence,
 } from '../storage/taskPersistence';
 import {
   MaterialImportError, type MaterialFile, type MaterialImportResult, type MaterialInterruptedReason,
-  type MaterialTaskError, type MaterialTaskOptions, type MaterialTaskStatus,
+  type MaterialTaskError, type MaterialTaskOptions, type MaterialTaskStatus, type ParsedMaterial,
 } from '../types';
 import { buildResult, readNotes, readOutline, readQuiz } from './results';
 
@@ -161,13 +161,17 @@ export function createMaterialImportStore({
     operation?.abort();
   }
 
-  async function prepareTask(files: readonly MaterialFile[], options: MaterialTaskOptions) {
+  async function prepare(
+    count: number,
+    options: MaterialTaskOptions,
+    collect: (signal: AbortSignal) => Promise<readonly ParsedMaterial[]>,
+  ) {
     if (active || task || (scope && scope !== options.scope)) {
       throw new MaterialImportError('TASK_ACTIVE', '请先恢复或处理现有资料任务。');
     }
     const title = options.title.trim().replace(/\s+/g, ' ');
     const outputs = [...new Set(options.outputs)];
-    if (!files.length || !title || !outputs.length ||
+    if (!count || !title || !outputs.length ||
         outputs.some((output) => output !== 'quiz' && output !== 'notes')) {
       throw new MaterialImportError('INVALID_TASK', '请选择资料、任务标题和至少一种整理产物。');
     }
@@ -182,7 +186,7 @@ export function createMaterialImportStore({
     active = operation;
     publish(reset('parsing'));
     try {
-      const materials = await parseMaterials(files, operation.signal);
+      const materials = await collect(operation.signal);
       if (active !== operation) return;
       const plan = chunkMaterials(materials);
       if (!plan.totalChunks) {
@@ -350,7 +354,10 @@ export function createMaterialImportStore({
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    prepareTask,
+    prepareTask: (files: readonly MaterialFile[], options: MaterialTaskOptions) =>
+      prepare(files.length, options, (signal) => parseMaterials(files, signal)),
+    prepareParsedTask: (materials: readonly ParsedMaterial[], options: MaterialTaskOptions) =>
+      prepare(materials.length, options, async () => materials),
     startTask: () => run(['ready']),
     retryFailedChunk: () => run(['paused_error']),
     resumeTask: () => run(['interrupted', 'aborted']),
@@ -367,4 +374,4 @@ export function createMaterialImportStore({
 }
 
 export type MaterialImportStore = ReturnType<typeof createMaterialImportStore>;
-export const materialImportStore = createMaterialImportStore();
+export const materialImportStore = createMaterialImportStore({ persistence: materialTaskPersistence });

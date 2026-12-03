@@ -23,6 +23,7 @@ export interface MaterialTaskCheckpoint {
 }
 
 export interface TaskPersistence {
+  has(scope: PracticeScope): Promise<boolean>;
   load(scope: PracticeScope): Promise<MaterialTaskCheckpoint | null>;
   save(task: MaterialTaskCheckpoint): Promise<void>;
   clear(scope: PracticeScope): Promise<void>;
@@ -88,6 +89,10 @@ export function createTaskPersistence(factory?: IDBFactory | null): TaskPersiste
 
   return {
     getMode: () => fallback || !getFactory() ? 'memory' : 'indexeddb',
+    async has(scope) {
+      const key = await transaction('readonly', (store) => store.getKey(scope));
+      return fallback ? memory.has(scope) : key !== undefined;
+    },
     async load(scope) {
       const stored = await transaction<MaterialTaskCheckpoint | undefined>('readonly', (store) => store.get(scope));
       if (stored?.schemaVersion === 1) memory.set(scope, stored);
@@ -105,3 +110,5 @@ export function createTaskPersistence(factory?: IDBFactory | null): TaskPersiste
     },
   };
 }
+
+export const materialTaskPersistence = createTaskPersistence();

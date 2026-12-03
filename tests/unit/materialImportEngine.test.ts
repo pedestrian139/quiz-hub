@@ -35,6 +35,7 @@ it('awaits confirmation, makes both artifacts with the same chapters and deletes
   const statuses: string[] = [];
   const unsubscribe = store.subscribe(() => statuses.push(store.getSnapshot().status));
   expect(store.getSnapshot()).toBe(store.getSnapshot());
+  expect(await persistence.has(options.scope)).toBe(false);
   await store.prepareTask([file], options);
   expect(store.getSnapshot().status).toBe('ready');
   expect(request).not.toHaveBeenCalled();
@@ -44,9 +45,12 @@ it('awaits confirmation, makes both artifacts with the same chapters and deletes
   expect(bank?.questions.length).toBe(store.getSnapshot().totalChunks);
   expect(studyNote?.outline.find(({ level }) => level === 2)?.title).toBe(bank?.chapters[0].title);
   expect(await persistence.load(options.scope)).toMatchObject({ status: 'completed' });
+  expect(await persistence.has(options.scope)).toBe(true);
+  expect(await persistence.has('account:another')).toBe(false);
   expect(persistence.getMode()).toBe('indexeddb');
   await store.markImported();
   expect(await persistence.load(options.scope)).toBeNull();
+  expect(await persistence.has(options.scope)).toBe(false);
   unsubscribe();
 });
 
