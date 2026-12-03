@@ -79,6 +79,12 @@
 .topnav-shell__search { background: var(--apple-bg-subtle); border-color: var(--apple-border-subtle); }
 .topnav-shell__search kbd { font: 11px var(--apple-font-mono); opacity: 0.8; }
 
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  .topnav-shell__search kbd {
+    display: none !important;
+  }
+}
+
 @media (max-width: 767px) {
   .topnav-shell__icon, .topnav-shell__search { width: 44px; min-height: 44px; padding: 0; }
   .topnav-shell__back { min-height: 44px; }

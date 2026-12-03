@@ -118,12 +118,14 @@ test.describe('QuizSession Shortcuts, Apple HIG Polish & Mobile Thumb Bar', () =
     await page.keyboard.press('Enter');
     await expect(quizProgressText(page)).toContainText('2 /');
 
-    // TF in dark theme: T/F ignored, 1/0 work, badges show 1/0, Enter advances
+    // TF in dark theme: T/F ignored, 1/0 work, no 1/0 badges inside buttons, Enter advances
     await page.getByTestId('quiz-exit').click();
     await selectQuizFilters(page, { count: 10 });
     await modeCard(page, 'tf').click();
-    await expect(tfBtn(page, true).locator('.tf-btn__kbd')).toHaveText('1');
-    await expect(tfBtn(page, false).locator('.tf-btn__kbd')).toHaveText('0');
+    await expect(tfBtn(page, true).locator('.tf-btn__kbd')).toHaveCount(0);
+    await expect(tfBtn(page, false).locator('.tf-btn__kbd')).toHaveCount(0);
+    await expect(tfBtn(page, true)).toHaveText('正确');
+    await expect(tfBtn(page, false)).toHaveText('错误');
 
     await page.keyboard.press('T');
     await page.keyboard.press('F');
