@@ -81,7 +81,7 @@ test('neutral zero counts remain accessible links to wrong questions and favorit
     await expect(card.locator('.stat-card__arrow')).toBeVisible();
     const neutral = await card.locator('strong').evaluate((element) => {
       const probe = document.createElement('i');
-      probe.style.color = 'var(--apple-text-quaternary)';
+      probe.style.color = 'var(--hero-micro)';
       element.append(probe);
       const same = getComputedStyle(probe).color === getComputedStyle(element).color;
       probe.remove();

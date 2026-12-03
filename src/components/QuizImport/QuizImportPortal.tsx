@@ -21,7 +21,9 @@ import { useBankLibrary, type BankLibraryApi } from '../../utils/useBankLibrary'
 import { CustomBankPractice } from './CustomBankPractice';
 import { classifyImportIntent, UNIFIED_IMPORT_ACCEPT } from './importRouting';
 import { ImportWorkbench } from './ImportWorkbench';
-import { FluidModal, FluidModalSurface, FluidSegment, FluidSegmented, useModalFocus } from '../motion';
+import { FluidModal, FluidModalSurface, useModalFocus } from '../motion';
+import { ElasticTabCapsule } from '../motion/ElasticTabCapsule';
+import { switchTabPanel } from '../motion/tabPanelTransition';
 import { Icon } from '../ui/Icons';
 import './QuizImport.css';
 
@@ -361,20 +363,19 @@ function QuizImportPortalInner({
               </button>
             </div>
 
-            <div className="qi-tabs" role="tablist">
-              <FluidSegmented id="quiz-import-tabs">
+            <div className="qi-tabs elastic-tabs" role="tablist">
+              <ElasticTabCapsule selected={tab} selector="[aria-selected='true']" />
               <button
                 type="button"
                 role="tab"
                 aria-selected={tab === 'import'}
                 data-testid="qi-tab-import"
-                className={`qi-tab fluid-segment-host${tab === 'import' ? ' is-active' : ''}`}
+                className={`qi-tab${tab === 'import' ? ' is-active' : ''}`}
                 onClick={() => {
-                  setTab('import');
-                  setPracticeBankId(null);
+                  const select = () => { setTab('import'); setPracticeBankId(null); };
+                  switchTabPanel('import', tab === 'import' ? 0 : -1, select);
                 }}
               >
-                {tab === 'import' && <FluidSegment layoutId="quiz-import-pill" />}
                 导入与整理
               </button>
               <button
@@ -382,16 +383,14 @@ function QuizImportPortalInner({
                 role="tab"
                 aria-selected={tab === 'banks'}
                 data-testid="qi-tab-banks"
-                className={`qi-tab fluid-segment-host${tab === 'banks' ? ' is-active' : ''}`}
+                className={`qi-tab${tab === 'banks' ? ' is-active' : ''}`}
                 onClick={() => {
-                  setTab('banks');
-                  setPracticeBankId(null);
+                  const select = () => { setTab('banks'); setPracticeBankId(null); };
+                  switchTabPanel('import', tab === 'banks' ? 0 : 1, select);
                 }}
               >
-                {tab === 'banks' && <FluidSegment layoutId="quiz-import-pill" />}
                 我的题库 ({library.banks.length})
               </button>
-              </FluidSegmented>
             </div>
 
             <div className={`qi-modal__body${tab === 'import' && importStage !== 'ai_material' ? ' qi-modal__body--workbench' : ''}`}>

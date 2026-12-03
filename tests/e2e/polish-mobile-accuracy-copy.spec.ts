@@ -164,10 +164,14 @@ test.describe('Pre-release polish: Mobile nav, Accuracy colors, Note sanitizatio
         const accValue = page.getByTestId('stat-acc-value');
         const accCard = page.getByTestId('stat-acc');
         await expect(accValue).toHaveAttribute('data-accuracy-tone', s.tone);
-        await expect(accValue).toHaveCSS('color', EXPECTED_COLORS[mode][s.tone]);
+        const heroInk = {
+          empty: 'rgb(193, 205, 226)', low: 'rgb(255, 170, 165)', fair: 'rgb(255, 220, 148)',
+          good: 'rgb(178, 216, 255)', excellent: 'rgb(120, 234, 170)',
+        };
+        await expect(accValue).toHaveCSS('color', heroInk[s.tone]);
 
         const cardBg = await accCard.evaluate((el) => window.getComputedStyle(el).backgroundColor);
-        expect(cardBg).toBe(mode === 'light' ? 'rgb(255, 255, 255)' : 'rgb(38, 38, 38)');
+        expect(cardBg).toBe('rgba(255, 255, 255, 0.086)');
 
         // Check Hub page accuracy display as well
         await gotoRoute(page, '#/');
@@ -241,15 +245,15 @@ test.describe('Pre-release polish: Mobile nav, Accuracy colors, Note sanitizatio
         subColorCss: window.getComputedStyle(subtitle).color,
         descColorCss: window.getComputedStyle(modeDesc).color,
         labelColorCss: window.getComputedStyle(label).color,
-        subVsSurfaceRatio: ratio(subColor, [26, 26, 26]),
+        subVsSurfaceRatio: ratio(subColor, [22, 52, 98]),
         descVsSurfaceRatio: ratio(descColor, [26, 26, 26]),
-        labelVsSubtleRatio: ratio(labelColor, [38, 38, 38]),
+        labelVsSubtleRatio: ratio(labelColor, [42, 69, 112]),
       };
     });
 
-    expect(contrastCheck.subColorCss).toBe('rgb(220, 220, 226)');
+    expect(contrastCheck.subColorCss).toBe('rgb(220, 228, 242)');
     expect(contrastCheck.descColorCss).toBe('rgb(220, 220, 226)');
-    expect(contrastCheck.labelColorCss).toBe('rgb(166, 166, 176)');
+    expect(contrastCheck.labelColorCss).toBe('rgb(193, 205, 226)');
     expect(contrastCheck.subVsSurfaceRatio).toBeGreaterThanOrEqual(9.0);
     expect(contrastCheck.descVsSurfaceRatio).toBeGreaterThanOrEqual(9.0);
     expect(contrastCheck.labelVsSubtleRatio).toBeGreaterThanOrEqual(5.0);

@@ -302,12 +302,13 @@ test.describe('Apple Light & BMW Dark Theme Audit', () => {
     }
   });
 
-  test('uses clean hero and stat surfaces, two dark stripe placements, and current shortcut copy', async ({ page }) => {
+  test('uses obsidian hero and glass stat surfaces, two dark stripe placements, and current shortcut copy', async ({ page }) => {
     for (const theme of ['light', 'dark'] as const) {
       await gotoRoute(page, '#/quiz');
       await switchThemeMode(page, theme);
       const hero = page.locator('.hero-card--quiz');
-      await expect(hero).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(26, 26, 26)');
+      await expect(hero).toHaveCSS('background-color', 'rgb(11, 20, 38)');
+      expect(await hero.evaluate((node) => getComputedStyle(node).backgroundImage)).toContain('oklch');
       if (isMobileViewport(page)) {
         await expect(hero).toContainText('选择目标题库与范围，点击任一题型卡片即可开始练习，支持 AI 深度解析。');
         await expect(hero).not.toContainText(/1–4|1 \/ 0 判断|Enter 提交/);
@@ -316,7 +317,7 @@ test.describe('Apple Light & BMW Dark Theme Audit', () => {
       }
       await expect(hero).not.toContainText(/空格看答案|T\/F/);
       for (const id of ['done', 'acc', 'wrong', 'fav']) {
-        await expect(page.getByTestId(`stat-${id}`)).toHaveCSS('background-color', theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(38, 38, 38)');
+        await expect(page.getByTestId(`stat-${id}`)).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.086)');
       }
       const stripe = (selector: string) => page.locator(selector).evaluate((el) => {
         const style = getComputedStyle(el, '::before');
@@ -328,9 +329,9 @@ test.describe('Apple Light & BMW Dark Theme Audit', () => {
         expect(heroStripe.background).toContain('rgb(226, 39, 24)');
         await expect(hero.locator('h1')).toHaveCSS('font-weight', '700');
         await expect(hero.locator('.hero-subtitle')).toHaveCSS('font-weight', '400');
-        await expect(hero.locator('.hero-subtitle')).toHaveCSS('color', 'rgb(220, 220, 226)');
+        await expect(hero.locator('.hero-subtitle')).toHaveCSS('color', 'rgb(220, 228, 242)');
       } else {
-        expect(heroStripe.background).toBe('none');
+        expect(heroStripe.background).toContain('oklch');
       }
       await assertFullLayoutAudit(page);
       await modeCard(page, 'choice').click();

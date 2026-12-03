@@ -70,8 +70,8 @@ function SidebarBankCard({ bank, banks, onSwitchBank, onImport }: SidebarBankCar
         <button ref={toggle} type="button" className="right-sidebar__bank-toggle" data-testid="sidebar-bank-switcher"
           aria-expanded={expanded} aria-controls={pickerId} onClick={() => setExpanded((value) => !value)}>
           <strong title={bank.name}>{bank.name}</strong>
-          <span className="right-sidebar__bank-pill">
-            切换 <Icon name={expanded ? 'chevronUp' : 'chevronDown'} size={13} />
+          <span className="right-sidebar__bank-pill liquid-glass-pill">
+            切换 <Icon name="chevronDown" className="liquid-chevron" size={13} />
           </span>
         </button>
       ) : <strong>{bank.name}</strong>}

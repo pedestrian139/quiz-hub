@@ -169,7 +169,6 @@
   color: var(--apple-text-tertiary);
   font-size: 13.5px;
   font-weight: 600;
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
 }
 
 .qi-tab:hover {
@@ -178,9 +177,8 @@
 }
 
 .qi-tab.is-active {
-  background: var(--apple-accent-soft);
-  color: var(--apple-accent-text);
-  border-color: var(--apple-accent-border);
+  background: transparent;
+  color: var(--apple-text-primary);
 }
 
 .qi-modal__body {
@@ -1643,10 +1641,21 @@
   max-width: 100%;
 }
 
-.qi-back-btn {
+.qi-back-btn.liquid-glass-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  border: 0;
+  border-radius: var(--apple-radius-pill);
+  background: var(--liquid-pill-fill);
+  color: var(--liquid-pill-ink);
+  box-shadow: var(--liquid-pill-shadow);
+  backdrop-filter: blur(20px) saturate(180%);
+  transition: scale var(--continuity-duration) cubic-bezier(.2, 1.5, .45, 1);
+}
+.qi-back-btn.liquid-glass-pill:hover:not(:disabled) { background: var(--liquid-pill-hover); }
+@media (prefers-reduced-motion: reduce) {
+  .qi-back-btn.liquid-glass-pill { transition: opacity 150ms ease-out; }
 }
 
 .qi-bank-card--clickable {
