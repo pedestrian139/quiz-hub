@@ -6,7 +6,7 @@
 .topnav-shell {
   background: var(--apple-bg-glass);
   backdrop-filter: var(--apple-glass-blur);
-  border-bottom: 1px solid var(--apple-border-subtle);
+  box-shadow: var(--apple-shadow-sm);
 }
 
 .topnav-shell__inner {
@@ -55,7 +55,6 @@
   font-size: 13px;
   font-weight: 650;
   cursor: pointer;
-  transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 180ms ease;
 }
 
 .topnav-shell__tab:hover,
@@ -64,19 +63,18 @@
 .topnav-shell__icon:hover { background: var(--apple-bg-hover); color: var(--apple-text-primary); }
 .topnav-shell__tab[aria-current] { color: var(--apple-text-primary); font-weight: 700; }
 [data-theme='dark'] .topnav-shell__tab[aria-current] { color: #ffffff; font-weight: 700; }
-[data-theme='dark'] .topnav-shell__tab .fluid-segment-pill { background: rgba(255, 255, 255, 0.06); }
-[data-theme='dark'] .topnav-shell__tab .fluid-segment-pill::after {
-  content: '';
-  position: absolute;
-  inset: auto 10px 2px;
-  height: 2px;
-  border-radius: var(--apple-radius-pill);
-  background: var(--bmw-focus-border);
-}
 .topnav-shell__back { color: var(--apple-accent-text); padding-inline-start: 5px; }
 .topnav-shell__icon { width: 38px; padding: 0; }
-.topnav-shell__avatar { background: var(--apple-bg-muted); border-color: var(--apple-border-subtle); color: var(--apple-text-primary); }
-.topnav-shell__search { background: var(--apple-bg-subtle); border-color: var(--apple-border-subtle); }
+.topnav-shell .liquid-glass-pill {
+  border: 0;
+  background: var(--liquid-pill-fill);
+  transition: scale var(--continuity-duration) cubic-bezier(.2, 1.5, .45, 1);
+}
+.topnav-shell .liquid-glass-pill:hover { background: var(--liquid-pill-hover); }
+.topnav-shell__tab[aria-current]:hover { background: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  .topnav-shell .liquid-glass-pill { transition: opacity 150ms ease-out; }
+}
 .topnav-shell__search kbd { font: 11px var(--apple-font-mono); opacity: 0.8; }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {

@@ -12,6 +12,7 @@ import { WorkbenchFilterBar } from '../components/workbench/WorkbenchFilterBar';
 import { matchingModes } from '../components/workbench/workbenchFilters';
 import { MockExamConfigModal, type MockExamConfig } from '../features/mock-exam';
 import type { FilterState, Notify } from './quizTypes';
+import './QuizHome.css';
 
 const TOUCH_OR_MOBILE_QUERY = '(max-width: 767px), (hover: none) and (pointer: coarse)';
 

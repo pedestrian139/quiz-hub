@@ -1,0 +1,93 @@
+.elastic-tabs {
+  position: relative;
+  isolation: isolate;
+}
+
+.elastic-tab-capsule {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--apple-radius-pill);
+  transform-origin: left center;
+  background: var(--liquid-tab-fill);
+  box-shadow: var(--liquid-pill-shadow);
+  will-change: transform, opacity;
+}
+
+.liquid-glass-pill {
+  border: 0;
+  border-radius: var(--apple-radius-pill);
+  background: var(--liquid-pill-fill);
+  color: var(--liquid-pill-ink);
+  box-shadow: var(--liquid-pill-shadow);
+  backdrop-filter: blur(20px) saturate(180%);
+  transition: scale var(--continuity-duration) cubic-bezier(0.2, 1.5, 0.45, 1);
+}
+
+.liquid-glass-pill:hover:not(:disabled) {
+  background: var(--liquid-pill-hover);
+  color: var(--liquid-pill-ink);
+}
+
+.liquid-glass-pill:focus-visible {
+  outline: 2px solid var(--liquid-focus);
+  outline-offset: 3px;
+}
+
+.liquid-glass-pill:active:not(:disabled),
+.right-sidebar__bank-toggle:active:not(:disabled) .liquid-glass-pill {
+  scale: 0.95;
+  transition-duration: calc(var(--continuity-duration) / 2);
+}
+
+.liquid-chevron {
+  flex-shrink: 0;
+  transition: rotate var(--continuity-duration) cubic-bezier(.24, .75, .25, 1.15);
+}
+[aria-expanded='true'] > .liquid-chevron,
+[aria-expanded='true'] .liquid-glass-pill > .liquid-chevron { rotate: 180deg; }
+
+html[data-tab-transition] { view-transition-name: none; }
+html[data-tab-transition] [data-tab-panel] {
+  view-transition-name: phase-tab-panel;
+}
+
+::view-transition { pointer-events: none; }
+::view-transition-group(phase-tab-panel) { animation: none; }
+::view-transition-image-pair(phase-tab-panel) { isolation: auto; }
+::view-transition-old(phase-tab-panel),
+::view-transition-new(phase-tab-panel) {
+  animation-duration: var(--continuity-duration);
+  animation-timing-function: ease-out;
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+::view-transition-old(phase-tab-panel) { animation-name: phase-tab-exit; }
+::view-transition-new(phase-tab-panel) { animation-name: phase-tab-enter; }
+
+@keyframes phase-tab-exit {
+  from { opacity: 1; transform: translateX(0); }
+  30%, to { opacity: 0; transform: translateX(calc(-8px * var(--tab-panel-direction))); }
+}
+@keyframes phase-tab-enter {
+  from, 50% { opacity: 0; transform: translateX(calc(8px * var(--tab-panel-direction))); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liquid-glass-pill,
+  .liquid-glass-pill:active:not(:disabled),
+  .right-sidebar__bank-toggle:active:not(:disabled) .liquid-glass-pill {
+    scale: none;
+    transition: opacity 150ms ease-out;
+  }
+  .liquid-glass-pill:active:not(:disabled) { opacity: .82; }
+  .liquid-chevron { transition: none; }
+  ::view-transition-old(phase-tab-panel) { animation: phase-tab-fade-out 150ms linear both; }
+  ::view-transition-new(phase-tab-panel) { animation: phase-tab-fade-in 150ms linear both; }
+}
+@media (max-width: 767px) {
+  :root[data-theme] { --continuity-duration: 360ms; }
+}
+@keyframes phase-tab-fade-out { from { opacity: 1; } 30%, to { opacity: 0; } }
+@keyframes phase-tab-fade-in { from, 50% { opacity: 0; } to { opacity: 1; } }

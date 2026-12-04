@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import {
   expect,
   onlyDesktop,
@@ -16,7 +16,7 @@ import {
   makeTxtUploadFile,
   seedFixtureBank,
 } from './helpers/fixtureBank.ts';
-import { installMockLlm, seedGuestApiConfig } from './helpers/mockLlm.ts';
+import { installMockLlm, seedGuestApiConfig, type MockLlmHandler } from './helpers/mockLlm.ts';
 import {
   aiBtnExplain,
   aiChatCard,
@@ -31,6 +31,7 @@ import {
   bankSwitcher,
   btnConfirmImportSticky,
   btnNext,
+  clickNav,
   openQuizImportWorkbench,
   openMobileSidebar,
   selectWorkbenchOption,
@@ -58,8 +59,6 @@ import {
   selectQuizFilters,
   sheetFilter,
   statCard,
-  washPrefExplain,
-  washPrefTags,
   washTargetBankMode,
   washTargetBankName,
   workbenchSidebarToggle,
@@ -80,29 +79,17 @@ async function openSmartImportPasteTab(page: Page): Promise<void> {
   }
 }
 
-async function togglePrefControl(locator: Locator): Promise<boolean> {
-  await expect(locator).toBeVisible();
-  const tagName = await locator.evaluate((el) => el.tagName.toLowerCase());
-  if (tagName === 'input') {
-    const before = await locator.isChecked();
-    await locator.click();
-    const after = await locator.isChecked();
-    expect(after).toBe(!before);
-    return after;
-  }
-  const beforeAttr =
-    (await locator.getAttribute('aria-checked')) ??
-    (await locator.getAttribute('aria-pressed'));
-  await locator.click();
-  if (beforeAttr !== null) {
-    const afterAttr =
-      (await locator.getAttribute('aria-checked')) ??
-      (await locator.getAttribute('aria-pressed'));
-    expect(afterAttr).not.toBe(beforeAttr);
-    return afterAttr === 'true';
-  }
+const respondToMaterialExtraction: MockLlmHandler = async ({ body }, route) => {
+  if (!body.messages?.[0]?.content.includes('识别并清洗原题')) return false;
+  const questions = [
+    ['single', 'HTTP 协议默认使用的传输层端口号是多少？', ['21', '80', '443', '3306'], 1, '默认端口是 80。'],
+    ['single', '以下哪项正确描述了梯度下降？', ['沿着负梯度方向更新参数', '学习率越大越保证收敛'], 0, '沿负梯度更新以减小目标函数值。'],
+    ['multiple', '以下哪些属于面向对象程序设计的基本特征？', ['封装', '轮询', '继承', '多态'], [0, 2, 3], '封装、继承和多态是其基本特征。'],
+    ['boolean', '在关系数据库中，主键允许包含 NULL 值。', [], false, '主键不能为空。'],
+  ].map(([type, stem, options, answer, analysis]) => ({ type, stem, options, answer, analysis, chapter: '综合复习' }));
+  await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify(questions) } }] } });
   return true;
-}
+};
 
 async function ensureWorkbenchSidebarOpen(page: Page): Promise<void> {
   const toggle = workbenchSidebarToggle(page);
@@ -290,38 +277,48 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
   // =========================================================================
   // F4 + F5: Smart Import & Washing Workbench
   // =========================================================================
-  test('T1-P2-005 [F4/F5] Paste SMART_WASH_RAW_TEXT, toggle wash prefs, set target bank & run AI wash with AI-inferred badge', async ({
+  test('T1-P2-005 [F4/F5] Unified paste routes to AI extraction, requires an output, and previews four questions', async ({
     page,
   }, testInfo) => {
     onlyDesktop(testInfo);
     await seedGuestApiConfig(page);
-    const mockLlm = await installMockLlm(page);
+    const mockLlm = await installMockLlm(page, { customHandler: respondToMaterialExtraction });
 
     await gotoRoute(page, '#/');
-    await openSmartImportPasteTab(page);
-
+    await openQuizImportWorkbench(page);
+    const dialog = quizImportDialog(page);
+    await dialog.getByTestId('import-tab-paste').click();
     await importPasteTextarea(page).fill(SMART_WASH_RAW_TEXT);
+    await dialog.getByTestId('unified-paste-continue').click();
 
-    // Toggle auto-explain and auto-tags preferences on/off and back to enabled
-    await togglePrefControl(washPrefExplain(page));
-    await togglePrefControl(washPrefExplain(page));
-    await togglePrefControl(washPrefTags(page));
-    await togglePrefControl(washPrefTags(page));
+    const panel = dialog.getByTestId('material-import-panel');
+    await expect(panel.getByTestId('material-estimate')).toContainText('已解析 1 份资料');
+    await expect(mockLlm.requests).toHaveLength(0);
+    const quiz = panel.getByRole('checkbox', { name: '整理为刷题题库' });
+    const notes = panel.getByRole('checkbox', { name: '同时整理为知识点手册' });
+    const start = panel.getByRole('button', { name: '开始后台整理' });
+    await expect(quiz).toBeChecked();
+    await expect(notes).toBeChecked();
+    await quiz.uncheck();
+    await notes.uncheck();
+    await expect(start).toBeDisabled();
+    await quiz.check();
+    await panel.getByRole('radio', { name: '提取原题' }).check();
+    await panel.getByLabel('任务标题').fill('AI 智能洗题测试库');
+    await start.click();
 
-    await setWashTargetNewBank(page, 'AI 智能洗题测试库');
-    await aiWashBtn(page).click();
-
-    await expect(previewDraft(page, 0)).toBeVisible();
-    await expect(previewDraft(page, 3)).toBeVisible();
-
-    // Q2 in SMART_WASH_RAW_TEXT has no explicit answer -> must carry AI-inferred badge
-    await expect(draftAiInferred(page, 1)).toBeVisible();
-    await expect(draftAiInferred(page, 1)).toContainText(/AI\s*推断/);
-
+    const review = dialog.getByTestId('material-review');
+    await expect(review.getByRole('heading', { name: '题目预览 · 4 题' })).toBeVisible();
+    await expect(review.getByLabel('新题库名称')).toHaveValue('AI 智能洗题测试库');
+    await expect(review.getByRole('region', { name: '知识点手册预览' })).toHaveCount(0);
+    const gradientQuestion = review.getByRole('article').filter({ hasText: '以下哪项正确描述了梯度下降？' });
+    await expect(gradientQuestion.locator('p').filter({ hasText: '答案：' })).toContainText('A. 沿着负梯度方向更新参数');
     const washRequests = mockLlm.requests.filter((r) => r.url.endsWith('/chat/completions'));
-    expect(washRequests.length).toBeGreaterThanOrEqual(1);
-    const firstUserMsg = washRequests[0]?.body?.messages?.find((m) => m.role === 'user')?.content ?? '';
-    expect(firstUserMsg).toContain('HTTP');
+    expect(washRequests).toHaveLength(1);
+    expect(washRequests[0]?.body?.messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ role: 'system', content: expect.stringContaining('识别并清洗原题') }),
+      expect.objectContaining({ role: 'user', content: expect.stringContaining(SMART_WASH_RAW_TEXT) }),
+    ]));
   });
 
   test('T1-P2-006 [F5] Inline stem/option/answer edit on washed cards & sticky confirm activates bank in #/quiz', async ({
@@ -375,37 +372,41 @@ test.describe('Tier 1 (Phase 2): QuizHub Brand, Smart Import Workbench, Unified 
     await expect(qStem(page)).toContainText('已人工校对的梯度下降题干内容');
   });
 
-  test('T1-P2-007 [F4/F5] Upload .txt file -> AI wash -> sticky confirm activates bank in #/quiz', async ({
+  test('T1-P2-007 [F4/F5] Unified TXT upload routes to AI extraction and activates the reviewed bank', async ({
     page,
   }, testInfo) => {
     onlyDesktop(testInfo);
     await seedGuestApiConfig(page);
-    await installMockLlm(page);
+    const mockLlm = await installMockLlm(page, { customHandler: respondToMaterialExtraction });
 
     await gotoRoute(page, '#/');
     await openQuizImportWorkbench(page);
-    await expect(quizImportDialog(page)).toBeVisible();
+    const dialog = quizImportDialog(page);
+    await expect(dialog.getByTestId('unified-import-dropzone')).toBeVisible();
 
     await bankImportFileInput(page).setInputFiles(makeTxtUploadFile('txt-wash-bank.txt'));
-    await expect(workbenchSidebarToggle(page)).toBeVisible();
-    await setWashTargetNewBank(page, 'TXT洗题导入库');
-    if (await aiWashBtn(page).isEnabled()) {
-      await aiWashBtn(page).click();
-    }
+    const panel = dialog.getByTestId('material-import-panel');
+    await expect(panel.getByTestId('material-estimate')).toContainText('预计分 1 段调用 API');
+    await expect(panel.getByRole('list', { name: '已选资料' })).toContainText('txt-wash-bank.txt');
+    await expect(mockLlm.requests).toHaveLength(0);
+    await panel.getByRole('checkbox', { name: '同时整理为知识点手册' }).uncheck();
+    await panel.getByRole('radio', { name: '提取原题' }).check();
+    await panel.getByRole('button', { name: '开始后台整理' }).click();
 
-    await expect(previewDraft(page, 0)).toBeVisible();
-    await expect(draftAiInferred(page, 1)).toBeVisible();
-
-    const stickyBtn = btnConfirmImportSticky(page);
-    await expect(stickyBtn).toBeEnabled();
-    await stickyBtn.click();
-    await expect(quizImportDialog(page)).toBeHidden({ timeout: 10_000 });
-
-    if (!/#\/quiz/.test(page.url())) {
-      await gotoRoute(page, '#/quiz');
-    }
+    const review = dialog.getByTestId('material-review');
+    await expect(review.getByRole('heading', { name: '题目预览 · 4 题' })).toBeVisible();
+    await review.getByLabel('新题库名称').fill('TXT洗题导入库');
+    await review.getByRole('button', { name: '确认入库' }).click();
+    await expect(dialog).toBeHidden({ timeout: 10_000 });
+    await expect(bankSwitcher(page)).toContainText('TXT洗题导入库');
+    await clickNav(page, 'quiz');
+    await expect(page).toHaveURL(/#\/quiz$/);
     await expect(page.locator('main')).toContainText('TXT洗题导入库');
     await expect(quizBadgeTotal(page)).toContainText('4');
+    await expect(mockLlm.requests).toHaveLength(1);
+    expect(mockLlm.requests[0]?.body?.messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ role: 'user', content: expect.stringContaining('txt-wash-bank.txt') }),
+    ]));
   });
 
   test('T1-P2-008 [F4/F5] Upload .md file -> AI wash -> sticky confirm activates bank in #/quiz', async ({

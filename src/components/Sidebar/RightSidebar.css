@@ -92,8 +92,9 @@
   gap: 6px;
   padding: 12px;
   background: var(--apple-bg-surface);
-  border: 1px solid var(--apple-border-subtle);
-  border-radius: var(--apple-radius-md);
+  border: 0;
+  border-radius: calc(var(--surface-outer-radius) + 12px);
+  box-shadow: var(--apple-shadow-sm);
   overflow-wrap: anywhere;
 }
 
@@ -141,10 +142,6 @@
   flex: none;
   gap: 4px;
   padding: 3px 8px;
-  border: 1px solid var(--apple-border-subtle);
-  border-radius: var(--apple-radius-pill);
-  background: var(--apple-bg-subtle);
-  color: var(--apple-text-secondary);
   font-size: 12px;
 }
 
@@ -152,24 +149,31 @@
   display: grid;
   grid-template-rows: 0fr;
   margin-top: -6px;
-  transition: grid-template-rows 180ms ease;
 }
 
 .right-sidebar__bank-picker[data-expanded='true'] { grid-template-rows: 1fr; }
 .right-sidebar__bank-picker-clip { min-height: 0; overflow: hidden; }
 .right-sidebar__bank-list {
   margin: 6px 0 0;
-  padding: 4px 0 0;
+  padding: var(--surface-inset);
   max-height: 220px;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   touch-action: pan-y;
-  border-top: 1px solid var(--apple-border-subtle);
+  background: var(--liquid-list-fill);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--liquid-pill-shadow);
+  border: 0;
+  border-radius: var(--surface-outer-radius);
   list-style: none;
+}
+.right-sidebar__bank-picker[data-expanded='true'] .right-sidebar__bank-list {
+  animation: sidebar-list-reveal var(--continuity-duration) ease-out;
+  transform-origin: top center;
 }
 
 .right-sidebar__bank-option,
-.right-sidebar__bank-import { min-height: 44px; }
+.right-sidebar__bank-import { min-height: 44px; border-radius: var(--surface-inner-radius); }
 .right-sidebar__bank-option-label {
   display: grid;
   min-width: 0;
@@ -178,7 +182,8 @@
 }
 
 .right-sidebar__bank-option small { color: var(--apple-text-tertiary); }
-.right-sidebar__bank-option[aria-current] { background: var(--apple-accent-soft); }
+.right-sidebar__bank-option[aria-current],
+.right-sidebar__bank-option[aria-current]:hover { background: var(--liquid-list-selected); }
 .right-sidebar__bank-option svg { flex: none; color: var(--bmw-focus-border, var(--apple-accent)); }
 .right-sidebar__bank-import { color: var(--apple-accent-text); font-size: 13px; }
 .right-sidebar__bank-toggle:hover,
@@ -186,8 +191,10 @@
 .right-sidebar__bank-import:hover { background: var(--apple-bg-hover); }
 
 @media (prefers-reduced-motion: reduce) {
-  .right-sidebar__bank-picker { transition: none; }
+  .right-sidebar__bank-picker[data-expanded='true'] .right-sidebar__bank-list { animation: sidebar-list-fade 150ms ease-out; }
 }
+@keyframes sidebar-list-reveal { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes sidebar-list-fade { from { opacity: 0; } to { opacity: 1; } }
 
 .right-sidebar__tool-item.right-sidebar__danger { color: var(--apple-bad-text); }
 @media (min-width: 768px) {

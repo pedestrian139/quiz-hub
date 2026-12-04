@@ -9,13 +9,14 @@ export interface FluidOption<Value extends string | number> {
   count?: number;
 }
 
-export function FluidSelect<Value extends string | number>({ id, testId, label, value, options, onChange }: {
+export function FluidSelect<Value extends string | number>({ id, testId, label, value, options, onChange, bankPicker = false }: {
   id?: string;
   testId?: string;
   label: string;
   value: Value;
   options: readonly FluidOption<Value>[];
   onChange: (value: Value) => void;
+  bankPicker?: boolean;
 }) {
   const menu = useWorkbenchMenu();
   const listId = useId();
@@ -76,12 +77,12 @@ export function FluidSelect<Value extends string | number>({ id, testId, label, 
   }
 
   return (
-    <div className="workbench-menu" ref={menu.wrapper} data-open={menu.open}>
+    <div className={`workbench-menu${bankPicker ? ' workbench-menu--bank' : ''}`} ref={menu.wrapper} data-open={menu.open}>
       <button
         ref={menu.trigger}
         id={id}
         type="button"
-        className="workbench-trigger"
+        className={`workbench-trigger${bankPicker ? ' liquid-glass-pill' : ''}`}
         role="combobox"
         aria-label={label}
         aria-expanded={menu.open}
@@ -96,7 +97,7 @@ export function FluidSelect<Value extends string | number>({ id, testId, label, 
         onBlur={() => menu.dismiss()}
       >
         <span className="workbench-trigger__text"><small>{label}</small><span>{options[selectedIndex]?.label ?? '暂无选项'}</span></span>
-        <Icon name="chevronDown" size={15} />
+        <Icon name="chevronDown" className={bankPicker ? 'liquid-chevron' : undefined} size={15} />
       </button>
       {menu.open && <>
         <div className="workbench-menu__scrim" aria-hidden="true" onMouseDown={(event) => event.preventDefault()} onClick={() => menu.dismiss(true)} />

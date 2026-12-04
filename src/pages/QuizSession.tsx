@@ -8,6 +8,8 @@ import {
   SPRING_TACTILE,
   useModalFocus,
 } from '../components/motion';
+import { ElasticTabCapsule } from '../components/motion/ElasticTabCapsule';
+import { switchTabPanel } from '../components/motion/tabPanelTransition';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChapterMeta, MasteryLevel, Question, UserRecord, UserStore } from '../types/quiz';
 import {
@@ -917,7 +919,7 @@ export function QuizSession({
           <button
             type="button"
             data-testid="quiz-exit"
-            className="btn btn--ghost btn--sm"
+            className="btn btn--ghost btn--sm liquid-glass-pill"
             onClick={onExit}
           >
             <Icon name="arrowLeft" size={15} />
@@ -939,17 +941,18 @@ export function QuizSession({
           <div className="session-topbar__right">
             {!isMockExam && (
               <div
-                className="recite-mode-toggle"
+                className="recite-mode-toggle elastic-tabs"
                 role="group"
                 aria-label="作答与背题切换"
                 data-testid="recite-mode-toggle"
               >
+                <ElasticTabCapsule selected={isRecite} selector="[aria-pressed='true']" />
                 <button
                   type="button"
                   data-testid="mode-toggle-practice"
                   aria-pressed={!isRecite}
                   className={`recite-mode-toggle__btn${!isRecite ? ' is-active' : ''}`}
-                  onClick={() => setReciteMode(false)}
+                  onClick={() => switchTabPanel('practice', isRecite ? -1 : 0, () => setReciteMode(false))}
                 >
                   做题
                 </button>
@@ -958,7 +961,7 @@ export function QuizSession({
                   data-testid="mode-toggle-recite"
                   aria-pressed={isRecite}
                   className={`recite-mode-toggle__btn${isRecite ? ' is-active' : ''}`}
-                  onClick={() => setReciteMode(true)}
+                  onClick={() => switchTabPanel('practice', isRecite ? 0 : 1, () => setReciteMode(true))}
                 >
                   背题
                 </button>
@@ -988,7 +991,7 @@ export function QuizSession({
             <button
               type="button"
               data-testid="btn-toggle-sheet"
-              className={`btn btn--ghost btn--sm${sheetOpen ? ' is-active' : ''}`}
+              className={`btn btn--ghost btn--sm liquid-glass-pill${sheetOpen ? ' is-active' : ''}`}
               aria-expanded={sheetOpen}
               onClick={() => setSheetOpen((prev) => !prev)}
             >
@@ -1041,7 +1044,7 @@ export function QuizSession({
                   <button
                     type="button"
                     data-testid="btn-flag-uncertain"
-                    className={`btn-flag${isFlagged ? ' is-flagged' : ''}`}
+                    className={`btn-flag liquid-glass-pill${isFlagged ? ' is-flagged' : ''}`}
                     aria-pressed={isFlagged ? 'true' : 'false'}
                     onClick={handleToggleFlag}
                   >
@@ -1527,7 +1530,7 @@ export function QuizSession({
                       <button
                         type="button"
                         data-testid="btn-edit-question"
-                        className="btn-edit-question"
+                        className="btn-edit-question liquid-glass-pill"
                         onClick={() => setEditModalOpen(true)}
                       >
                         <Icon name="pen" size={13} />
@@ -1645,7 +1648,7 @@ export function QuizSession({
                       <button
                         type="button"
                         data-testid="btn-edit-question"
-                        className="btn-edit-question"
+                        className="btn-edit-question liquid-glass-pill"
                         onClick={() => setEditModalOpen(true)}
                       >
                         <Icon name="pen" size={13} />
