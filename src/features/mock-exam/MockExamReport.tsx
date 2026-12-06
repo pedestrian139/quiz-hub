@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { getAccuracyTone } from '../../core/questionUtils';
 import { Icon } from '../../components/ui/Icons';
+import { RollingNumber } from '../../components/motion';
 import type { ResultSpec } from '../../pages/quizTypes';
 import type { ChapterMeta, Question, UserRecord } from '../../types/quiz';
 import { buildMockExamReport } from './mockExamEngine';
@@ -77,7 +78,7 @@ export function MockExamReport({
             data-accuracy-tone={accuracyTone}
             className="mock-report-accuracy accuracy-value"
           >
-            {report.accuracyPct}%
+            <RollingNumber value={report.accuracyPct} suffix="%" durationMs={900} staggerMs={40} />
           </strong>
         </div>
 
@@ -85,19 +86,27 @@ export function MockExamReport({
           <div className="result-metric">
             <span className="result-metric__label">答对 / 总题数</span>
             <strong data-testid="mock-report-ratio" className="result-metric__value">
-              {report.correctCount} / {report.totalCount}
+              <RollingNumber
+                value={`${report.correctCount} / ${report.totalCount}`}
+                durationMs={900}
+                staggerMs={40}
+              />
             </strong>
           </div>
           <div className="result-metric">
             <span className="result-metric__label">实际用时</span>
             <strong data-testid="mock-report-time" className="result-metric__value">
-              {report.elapsedFormatted}
+              <RollingNumber value={report.elapsedFormatted} durationMs={900} staggerMs={40} />
             </strong>
           </div>
           <div className="result-metric">
             <span className="result-metric__label">未作答 / 存疑</span>
             <strong data-testid="mock-report-meta" className="result-metric__value">
-              {report.unansweredCount} / {flaggedCount}
+              <RollingNumber
+                value={`${report.unansweredCount} / ${flaggedCount}`}
+                durationMs={900}
+                staggerMs={40}
+              />
             </strong>
           </div>
         </div>

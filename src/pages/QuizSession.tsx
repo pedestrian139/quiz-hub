@@ -4,6 +4,7 @@ import {
   FluidExpand,
   FluidModal,
   FluidModalSurface,
+  RollingNumber,
   SPRING_SNAPPY,
   SPRING_TACTILE,
   useModalFocus,
@@ -814,6 +815,17 @@ export function QuizSession({
     return Object.keys(sessionAnswers).length;
   }, [isMockExam, mockChoices, multiDrafts, queue, sessionAnswers, shortDrafts]);
 
+  const liveSessionStats = useMemo(() => {
+    const records = Object.values(sessionAnswers);
+    const answered = records.length;
+    let correct = 0;
+    for (const rec of records) {
+      if (rec.ok === 1) correct += 1;
+    }
+    const accuracyPct = answered > 0 ? Math.round((correct / answered) * 100) : 0;
+    return { answered, correct, accuracyPct };
+  }, [sessionAnswers]);
+
   const sheetItems = useMemo(() => {
     return queue.map((item, idx) => {
       const flagged = isMockExam && flaggedMap[item.id] === true;
@@ -934,11 +946,34 @@ export function QuizSession({
               {isRecite && config.mode !== 'recite' ? `${config.title} · 背题` : config.title}
             </span>
             <span data-testid="quiz-progress-text" className="session-progress-text">
-              {safeIndex + 1} / {total}
+              <RollingNumber value={`${safeIndex + 1} / ${total}`} durationMs={900} staggerMs={40} />
             </span>
           </div>
 
           <div className="session-topbar__right">
+            {!isMockExam && !isRecite && liveSessionStats.answered > 0 && (
+              <span
+                data-testid="session-live-score"
+                className="session-live-score"
+                aria-label="实时得分与正确率"
+              >
+                <span>得分</span>
+                <RollingNumber
+                  className="session-live-score__num"
+                  value={liveSessionStats.correct * 4}
+                  durationMs={900}
+                  staggerMs={40}
+                />
+                <span aria-hidden="true">·</span>
+                <RollingNumber
+                  className="session-live-score__num"
+                  value={liveSessionStats.accuracyPct}
+                  suffix="%"
+                  durationMs={900}
+                  staggerMs={40}
+                />
+              </span>
+            )}
             {!isMockExam && (
               <div
                 className="recite-mode-toggle elastic-tabs"
@@ -980,12 +1015,22 @@ export function QuizSession({
                 aria-label="剩余时间"
               >
                 <Icon name="clock" size={14} />
-                <span data-testid="quiz-timer">{formatCountdown(remainingMockMs)}</span>
+                <RollingNumber
+                  data-testid="quiz-timer"
+                  value={formatCountdown(remainingMockMs)}
+                  durationMs={900}
+                  staggerMs={40}
+                />
               </span>
             ) : (
               <span className="session-timer" aria-label="已用时">
                 <Icon name="clock" size={14} />
-                <span data-testid="quiz-timer">{formatElapsed(elapsedMs)}</span>
+                <RollingNumber
+                  data-testid="quiz-timer"
+                  value={formatElapsed(elapsedMs)}
+                  durationMs={900}
+                  staggerMs={40}
+                />
               </span>
             )}
             <button
@@ -996,7 +1041,7 @@ export function QuizSession({
               onClick={() => setSheetOpen((prev) => !prev)}
             >
               <Icon name="grid" size={14} />
-              答题卡 ({answeredCount}/{total})
+              答题卡 (<RollingNumber value={`${answeredCount}/${total}`} durationMs={900} staggerMs={40} />)
             </button>
           </div>
         </div>
@@ -1572,7 +1617,12 @@ export function QuizSession({
                               : 'ai-grade-score--bad'
                         }`}
                       >
-                        {shortAiResults[q.id]!.score} / 100
+                        <RollingNumber
+                          value={shortAiResults[q.id]!.score}
+                          suffix=" / 100"
+                          durationMs={900}
+                          staggerMs={40}
+                        />
                       </span>
                       <span className="short-ai-result__level-badge">
                         建议掌握度：
