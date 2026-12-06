@@ -20,11 +20,21 @@
 }
 
 .topnav-shell__leading,
-.topnav-shell__nav,
 .topnav-shell__tools {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
+  white-space: nowrap;
+}
+
+.topnav-shell__nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-bg-subtle);
   flex: none;
   white-space: nowrap;
 }
@@ -37,7 +47,23 @@
   letter-spacing: -0.025em;
 }
 
-.topnav-shell__tab,
+.topnav-shell__tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--apple-radius-pill);
+  background: transparent;
+  color: var(--apple-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 .topnav-shell__back,
 .topnav-shell__search,
 .topnav-shell__icon {
@@ -45,36 +71,22 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 38px;
-  padding: 0 10px;
-  border: 1px solid transparent;
+  min-height: 36px;
+  padding: 0 11px;
+  border: 0;
   border-radius: var(--apple-radius-pill);
-  background: transparent;
   color: var(--apple-text-secondary);
   font: inherit;
   font-size: 13px;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.topnav-shell__tab:hover,
-.topnav-shell__back:hover,
-.topnav-shell__search:hover,
-.topnav-shell__icon:hover { background: var(--apple-bg-hover); color: var(--apple-text-primary); }
+.topnav-shell__tab:hover { color: var(--apple-text-primary); }
 .topnav-shell__tab[aria-current] { color: var(--apple-text-primary); font-weight: 700; }
 [data-theme='dark'] .topnav-shell__tab[aria-current] { color: #ffffff; font-weight: 700; }
-.topnav-shell__back { color: var(--apple-accent-text); padding-inline-start: 5px; }
-.topnav-shell__icon { width: 38px; padding: 0; }
-.topnav-shell .liquid-glass-pill {
-  border: 0;
-  background: var(--liquid-pill-fill);
-  transition: scale var(--continuity-duration) cubic-bezier(.2, 1.5, .45, 1);
-}
-.topnav-shell .liquid-glass-pill:hover { background: var(--liquid-pill-hover); }
-.topnav-shell__tab[aria-current]:hover { background: transparent; }
-@media (prefers-reduced-motion: reduce) {
-  .topnav-shell .liquid-glass-pill { transition: opacity 150ms ease-out; }
-}
+.topnav-shell__back { color: var(--apple-accent-text); padding-inline-start: 6px; }
+.topnav-shell__icon { width: 36px; padding: 0; }
 .topnav-shell__search kbd { font: 11px var(--apple-font-mono); opacity: 0.8; }
 
 @media (max-width: 767px), (hover: none) and (pointer: coarse) {

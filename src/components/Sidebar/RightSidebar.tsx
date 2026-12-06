@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { exportStoreJson, importStoreJson } from '../../core/storage';
 import type { UserStore } from '../../types/quiz';
-import { FluidDrawer, FluidExpand, FluidSegment, FluidSegmented } from '../motion';
+import { FluidDrawer, FluidSegment, FluidSegmented } from '../motion';
+import { registerLiquidFilter } from '../motion/liquidGlassFilter';
 import type { Route } from '../../router/useHashRoute';
 import { ROUTE_HASH } from '../../router/useHashRoute';
 import { useTheme, type ThemePreference } from '../../hooks/useTheme';
@@ -54,9 +55,56 @@ interface SidebarBankCardProps {
 
 function SidebarBankCard({ bank, banks, onSwitchBank, onImport }: SidebarBankCardProps) {
   const [expanded, setExpanded] = useState(false);
-  const pickerId = useId();
+  const rawId = useId();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const pickerId = `sidebar-bank-picker-${safeId}`;
+  const filterId = `lg-sidebar-pop-${safeId}`;
+  const cardRef = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const canSwitch = Boolean(banks && onSwitchBank);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (cardRef.current && !cardRef.current.contains(event.target as Node)) {
+        setExpanded(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setExpanded(false);
+        toggle.current?.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [expanded]);
+
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const popEl = popRef.current;
+    if (!popEl) return;
+    const handle = registerLiquidFilter(filterId);
+    const sync = () => {
+      const w = popEl.offsetWidth;
+      const h = popEl.offsetHeight;
+      if (w > 1 && h > 1) handle.update(w, h, 20, 24);
+    };
+    sync();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(sync) : undefined;
+    observer?.observe(popEl);
+    return () => {
+      observer?.disconnect();
+      handle.dispose();
+    };
+  }, [expanded, filterId, banks?.length]);
 
   function chooseBank(bankId: string) {
     setExpanded(false);
@@ -65,12 +113,12 @@ function SidebarBankCard({ bank, banks, onSwitchBank, onImport }: SidebarBankCar
   }
 
   return (
-    <div className="right-sidebar__progress" data-testid="sidebar-bank-progress">
+    <div ref={cardRef} className="right-sidebar__progress" data-testid="sidebar-bank-progress" data-open={expanded}>
       {canSwitch ? (
         <button ref={toggle} type="button" className="right-sidebar__bank-toggle" data-testid="sidebar-bank-switcher"
           aria-expanded={expanded} aria-controls={pickerId} onClick={() => setExpanded((value) => !value)}>
           <strong title={bank.name}>{bank.name}</strong>
-          <span className="right-sidebar__bank-pill liquid-glass-pill">
+          <span className="right-sidebar__bank-pill soft-control-pill">
             切换 <Icon name="chevronDown" className="liquid-chevron" size={13} />
           </span>
         </button>
@@ -80,31 +128,48 @@ function SidebarBankCard({ bank, banks, onSwitchBank, onImport }: SidebarBankCar
         <span style={{ width: bank.total ? `${Math.min(100, bank.practiced / bank.total * 100)}%` : '0%' }} />
       </div>
 
-      {canSwitch && (
-        <div id={pickerId} className="right-sidebar__bank-picker" data-expanded={expanded} inert={!expanded}>
-          <div className="right-sidebar__bank-picker-clip">
-            <FluidExpand open={expanded}>
-              <ul className="right-sidebar__bank-list" aria-label="可切换题库" data-testid="sidebar-bank-switcher-list">
-                {banks?.map((option) => (
-                  <li key={option.id}>
-                    <button type="button" className="right-sidebar__bank-option" data-testid={`sidebar-bank-option-${option.id}`}
-                      aria-current={option.id === bank.id ? true : undefined} onClick={() => chooseBank(option.id)}>
-                      <span className="right-sidebar__bank-option-label">
-                        <strong>{option.name}</strong>
-                        <small>已练 {option.practiced} / {option.total} 题</small>
-                      </span>
-                      {option.id === bank.id && <Icon name="check" size={17} />}
-                    </button>
-                  </li>
-                ))}
-                <li>
-                  <button type="button" className="right-sidebar__bank-import" data-testid="sidebar-bank-import" onClick={onImport}>
-                    <span aria-hidden="true">+</span> 导入新题库
-                  </button>
-                </li>
-              </ul>
-            </FluidExpand>
-          </div>
+      {canSwitch && expanded && (
+        <div ref={popRef} className="right-sidebar__bank-popover" data-expanded="true">
+          <div className="liquid-pop__glass" aria-hidden="true" />
+          <div
+            className="liquid-pop__refract"
+            aria-hidden="true"
+            style={{
+              WebkitBackdropFilter: `url(#${filterId})`,
+              backdropFilter: `url(#${filterId})`,
+            }}
+          />
+          <ul id={pickerId} className="right-sidebar__bank-list" aria-label="可切换题库" data-testid="sidebar-bank-switcher-list">
+            {banks?.map((option, idx) => (
+              <li key={option.id}>
+                <button
+                  type="button"
+                  className="right-sidebar__bank-option"
+                  data-testid={`sidebar-bank-option-${option.id}`}
+                  aria-current={option.id === bank.id ? true : undefined}
+                  style={{ '--stagger-i': idx } as CSSProperties}
+                  onClick={() => chooseBank(option.id)}
+                >
+                  <span className="right-sidebar__bank-option-label">
+                    <strong>{option.name}</strong>
+                    <small>已练 {option.practiced} / {option.total} 题</small>
+                  </span>
+                  {option.id === bank.id && <Icon name="check" size={17} />}
+                </button>
+              </li>
+            ))}
+            <li>
+              <button
+                type="button"
+                className="right-sidebar__bank-import"
+                data-testid="sidebar-bank-import"
+                style={{ '--stagger-i': banks?.length ?? 0 } as CSSProperties}
+                onClick={onImport}
+              >
+                <span aria-hidden="true">+</span> 导入新题库
+              </button>
+            </li>
+          </ul>
         </div>
       )}
     </div>

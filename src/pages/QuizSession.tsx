@@ -919,7 +919,7 @@ export function QuizSession({
           <button
             type="button"
             data-testid="quiz-exit"
-            className="btn btn--ghost btn--sm liquid-glass-pill"
+            className="btn btn--ghost btn--sm soft-control-pill"
             onClick={onExit}
           >
             <Icon name="arrowLeft" size={15} />
@@ -991,7 +991,7 @@ export function QuizSession({
             <button
               type="button"
               data-testid="btn-toggle-sheet"
-              className={`btn btn--ghost btn--sm liquid-glass-pill${sheetOpen ? ' is-active' : ''}`}
+              className={`btn btn--ghost btn--sm soft-control-pill${sheetOpen ? ' is-active' : ''}`}
               aria-expanded={sheetOpen}
               onClick={() => setSheetOpen((prev) => !prev)}
             >
@@ -1044,7 +1044,7 @@ export function QuizSession({
                   <button
                     type="button"
                     data-testid="btn-flag-uncertain"
-                    className={`btn-flag liquid-glass-pill${isFlagged ? ' is-flagged' : ''}`}
+                    className={`btn-flag soft-control-pill${isFlagged ? ' is-flagged' : ''}`}
                     aria-pressed={isFlagged ? 'true' : 'false'}
                     onClick={handleToggleFlag}
                   >
@@ -1530,7 +1530,7 @@ export function QuizSession({
                       <button
                         type="button"
                         data-testid="btn-edit-question"
-                        className="btn-edit-question liquid-glass-pill"
+                        className="btn-edit-question soft-control-pill"
                         onClick={() => setEditModalOpen(true)}
                       >
                         <Icon name="pen" size={13} />
@@ -1648,7 +1648,7 @@ export function QuizSession({
                       <button
                         type="button"
                         data-testid="btn-edit-question"
-                        className="btn-edit-question liquid-glass-pill"
+                        className="btn-edit-question soft-control-pill"
                         onClick={() => setEditModalOpen(true)}
                       >
                         <Icon name="pen" size={13} />

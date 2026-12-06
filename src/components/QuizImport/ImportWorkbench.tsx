@@ -1268,7 +1268,7 @@ export function ImportWorkbench({
             <button
               type="button"
               data-testid="import-reselect-btn"
-              className="qi-btn qi-btn--sm qi-back-btn liquid-glass-pill"
+              className="qi-btn qi-btn--sm qi-back-btn soft-control-pill"
               disabled={parsing || washing}
               onClick={() => {
                 resetAfterCommit();
@@ -1729,7 +1729,7 @@ export function ImportWorkbench({
                 <button
                   type="button"
                   data-testid="import-reselect-btn"
-                  className="qi-btn qi-btn--sm qi-back-btn liquid-glass-pill"
+                  className="qi-btn qi-btn--sm qi-back-btn soft-control-pill"
                   disabled={washing}
                   onClick={() => {
                     resetAfterCommit();

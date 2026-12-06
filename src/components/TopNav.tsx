@@ -42,7 +42,7 @@ export function TopNav({
       <div className="topnav-shell__inner">
         <div className="topnav-shell__leading">
           {showBack && (
-            <button type="button" className="topnav-shell__back liquid-glass-pill" data-testid="topnav-back-btn" aria-label="返回上一页" onClick={onBack}>
+            <button type="button" className="topnav-shell__back soft-control-pill" data-testid="topnav-back-btn" aria-label="返回上一页" onClick={onBack}>
               <Icon name="chevronLeft" size={18} /><span>返回</span>
             </button>
           )}
@@ -72,7 +72,7 @@ export function TopNav({
           </nav>
         )}
         <div className="topnav-shell__tools">
-          <button type="button" className="topnav-shell__search liquid-glass-pill" data-testid="global-search-trigger"
+          <button type="button" className="topnav-shell__search soft-control-pill" data-testid="global-search-trigger"
             aria-label="搜索题目" aria-keyshortcuts="Meta+K Control+K" aria-haspopup="dialog"
             aria-expanded={searchOpen} aria-controls={searchOpen ? 'spotlight-search' : undefined} onClick={onOpenSearch}
           >
@@ -80,13 +80,13 @@ export function TopNav({
             {!isMobile && <><span>搜索题目…</span><kbd aria-hidden="true">{shortcut}</kbd></>}
           </button>
           {!isMobile && (
-            <button type="button" className="topnav-shell__icon liquid-glass-pill" data-testid="quick-theme-toggle" aria-label="切换深浅模式"
+            <button type="button" className="topnav-shell__icon soft-control-pill" data-testid="quick-theme-toggle" aria-label="切换深浅模式"
               onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
             >
               <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} size={17} />
             </button>
           )}
-          <button type="button" className="topnav-shell__icon topnav-shell__avatar liquid-glass-pill" data-testid="right-sidebar-toggle"
+          <button type="button" className="topnav-shell__icon topnav-shell__avatar soft-control-pill" data-testid="right-sidebar-toggle"
             data-auth-dialog-trigger aria-label="打开个人与工具菜单" aria-haspopup="dialog" aria-expanded={sidebarOpen}
             aria-controls={sidebarOpen ? 'mobile-right-sidebar' : undefined} onClick={onOpenSidebar}
           >
