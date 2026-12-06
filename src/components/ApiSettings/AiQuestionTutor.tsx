@@ -23,6 +23,7 @@ import {
   type SubjectiveGradeFeedback,
 } from '../../services';
 import { Icon } from '../Icons';
+import { ReasoningCollapse, parseReasoningContent } from '../motion';
 import { RichContent } from '../RichContent';
 import './ApiSettings.css';
 
@@ -87,6 +88,8 @@ export interface AiQuestionTutorController {
   setDrawerOpen: (open: boolean) => void;
   explainText: string;
   explainLoading: boolean;
+  explainElapsedSec: number;
+  hasStreamedExplain: boolean;
   explainError: string | null;
   analysisSaveFailed: boolean;
   retryAnalysisSave: () => Promise<void>;
@@ -134,6 +137,8 @@ export function useAiQuestionTutor({
   // Deep explanation state
   const [explainText, setExplainText] = useState('');
   const [explainLoading, setExplainLoading] = useState(false);
+  const [explainElapsedSec, setExplainElapsedSec] = useState(0);
+  const [hasStreamedExplain, setHasStreamedExplain] = useState(false);
   const [explainError, setExplainError] = useState<string | null>(null);
   const [failedAnalysisSave, setFailedAnalysisSave] = useState<AnalysisSave | null>(null);
   const [isCachedHit, setIsCachedHit] = useState(false);
@@ -173,6 +178,8 @@ export function useAiQuestionTutor({
     setDrawerOpen(false);
     setExplainText('');
     setExplainLoading(false);
+    setExplainElapsedSec(0);
+    setHasStreamedExplain(false);
     setExplainError(null);
     setFailedAnalysisSave(null);
     setIsCachedHit(false);
@@ -189,6 +196,16 @@ export function useAiQuestionTutor({
     setChatLoading(false);
     setChatError(null);
   }, [question.id]);
+
+  useEffect(() => {
+    if (!explainLoading) return;
+    const startedAt = performance.now();
+    setExplainElapsedSec(0);
+    const timerId = window.setInterval(() => {
+      setExplainElapsedSec((performance.now() - startedAt) / 1000);
+    }, 100);
+    return () => window.clearInterval(timerId);
+  }, [explainLoading]);
 
   useEffect(() => {
     return () => {
@@ -241,6 +258,8 @@ export function useAiQuestionTutor({
         setDrawerOpen(true);
         setExplainError(null);
         setExplainLoading(false);
+        setExplainElapsedSec(0);
+        setHasStreamedExplain(false);
         setExplainText(persistedCache);
         setIsCachedHit(true);
         return;
@@ -266,6 +285,8 @@ export function useAiQuestionTutor({
 
       setDrawerOpen(true);
       setExplainLoading(true);
+      setExplainElapsedSec(0);
+      setHasStreamedExplain(true);
       setExplainError(null);
       setExplainText('');
       setIsCachedHit(false);
@@ -506,6 +527,8 @@ export function useAiQuestionTutor({
     setDrawerOpen,
     explainText,
     explainLoading,
+    explainElapsedSec,
+    hasStreamedExplain,
     explainError,
     analysisSaveFailed: failedAnalysisSave?.questionId === question.id,
     retryAnalysisSave,
@@ -748,6 +771,8 @@ export function AiExplainDrawer({ tutor }: { tutor: AiQuestionTutorController })
     ready,
     explainText,
     explainLoading,
+    explainElapsedSec,
+    hasStreamedExplain,
     explainError,
     analysisSaveFailed,
     retryAnalysisSave,
@@ -768,6 +793,18 @@ export function AiExplainDrawer({ tutor }: { tutor: AiQuestionTutorController })
   if (!drawerOpen) {
     return null;
   }
+
+  const parsedExplain = parseReasoningContent(explainText, explainLoading);
+  const showReasoningBlock =
+    !explainError && (explainLoading || parsedExplain.hasExplicitThink || hasStreamedExplain);
+  const isThinkingPhase = parsedExplain.hasExplicitThink
+    ? explainLoading && (parsedExplain.isThinkingTagOpen || !parsedExplain.answerText.trim())
+    : explainLoading;
+  const fallbackTrace = isThinkingPhase
+    ? '正在拆解题干约束、核对标准答案并排查干扰项陷阱，生成结构化深度解析...'
+    : `已完成本题核心考点、解题思路与逐项排错推导${explainElapsedSec > 0 ? `（耗时 ${explainElapsedSec.toFixed(1)}s）` : ''}。`;
+  const effectiveReasoningText = parsedExplain.reasoningText || fallbackTrace;
+  const formalAnswerContent = parsedExplain.answerText;
 
   return (
     <aside
@@ -837,11 +874,16 @@ export function AiExplainDrawer({ tutor }: { tutor: AiQuestionTutorController })
           </div>
         )}
 
-        {explainLoading && !explainText && (
-          <div className="api-field__hint">正在流式生成结构化解析，请稍候...</div>
-        )}
-
-        {explainText ? (
+        {showReasoningBlock ? (
+          <ReasoningCollapse
+            reasoningText={effectiveReasoningText}
+            isThinking={isThinkingPhase}
+            elapsedSec={explainElapsedSec}
+            defaultExpanded={!isCachedHit}
+          >
+            {formalAnswerContent ? <RichContent content={formalAnswerContent} /> : null}
+          </ReasoningCollapse>
+        ) : explainText ? (
           <RichContent content={explainText} />
         ) : (
           !explainLoading &&

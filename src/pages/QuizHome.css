@@ -49,6 +49,25 @@
 }
 
 /* Concentric inner radius: 24px outer - 12px padding = 12px */
+.page-wrap--quiz .hero-overview {
+  display: grid;
+  grid-template-columns: minmax(330px, 1.08fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
+  margin-top: 12px;
+}
+
+.page-wrap--quiz .hero-overview .stats-grid {
+  margin-top: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 920px) {
+  .page-wrap--quiz .hero-overview {
+    grid-template-columns: 1fr;
+  }
+}
+
 .page-wrap--quiz .hero-card--quiz .stat-card {
   border: 0;
   border-radius: 12px;
