@@ -990,7 +990,7 @@ function QuizImportPortalInner({
                     <button
                       type="button"
                       data-testid="back-to-my-banks-btn"
-                      className="qi-btn qi-btn--sm qi-back-btn"
+                      className="qi-btn qi-btn--sm qi-back-btn soft-control-pill"
                       onClick={() => setPracticeBankId(null)}
                     >
                       <Icon name="arrowLeft" size={15} />

@@ -6,8 +6,10 @@ import type { BankViewModel } from '../utils/bankCatalog';
 import type { ImportModalTab } from '../utils/BankLibraryContext';
 import type { BankRecord } from '../utils/quizImportTypes';
 import type { Route } from '../router/useHashRoute';
+import { dedupeSwitchableBanks, formatBankSwitcherLabel } from '../core/bankDedup';
 import { Icon, type IconName } from '../components/ui/Icons';
-import { BankSwitcher } from '../components/workbench/BankSwitcher';
+import { LiquidBankPopover } from '../components/motion/LiquidBankPopover';
+import { TabularCounter } from '../components/motion/TabularCounter';
 import { WorkbenchFilterBar } from '../components/workbench/WorkbenchFilterBar';
 import { matchingModes } from '../components/workbench/workbenchFilters';
 import { MockExamConfigModal, type MockExamConfig } from '../features/mock-exam';
@@ -129,6 +131,11 @@ export function QuizHome({
     return () => media.removeEventListener?.('change', update);
   }, []);
 
+  const bankOptions = useMemo(() => {
+    const unique = dedupeSwitchableBanks(banks, activeBankId);
+    return unique.map((item) => ({ value: item.id, label: formatBankSwitcherLabel(item, unique) }));
+  }, [banks, activeBankId]);
+
   const modeStatsMap = useMemo(() => {
     return {
       all: computeModeStats(questions, store, 'all'),
@@ -173,7 +180,7 @@ export function QuizHome({
 
         <div className="bank-switcher-bar" aria-label="切换当前练习题库">
           <div className="bank-switcher-bar__control">
-            <BankSwitcher id="quiz-bank-switcher" banks={banks} value={activeBankId} onChange={onSwitchBank} />
+            <LiquidBankPopover id="quiz-bank-switcher" testId="bank-switcher" label="当前题库" value={activeBankId} options={bankOptions} onChange={onSwitchBank} />
           </div>
           <div className="bank-switcher-bar__actions">
             <button
@@ -190,7 +197,9 @@ export function QuizHome({
         <div className="stats-grid" aria-label="做题统计概览">
           <div data-testid="stat-done" className="stat-card">
             <span className="stat-card__label">已练题数</span>
-            <strong className="stat-card__value">{stats.practicedCount}</strong>
+            <strong className="stat-card__value">
+              <TabularCounter value={stats.practicedCount} />
+            </strong>
             <span className="stat-card__hint">总题库 {stats.totalCount} 题</span>
           </div>
           <div data-testid="stat-acc" data-accuracy-tone={accuracyTone} className="stat-card">
@@ -200,7 +209,11 @@ export function QuizHome({
               data-accuracy-tone={accuracyTone}
               className="stat-card__value accuracy-value"
             >
-              {stats.practicedCount === 0 || stats.accuracyPct === null ? '—' : `${stats.accuracyPct}%`}
+              <TabularCounter
+                value={stats.practicedCount === 0 || stats.accuracyPct === null ? null : stats.accuracyPct}
+                suffix="%"
+                fallback="—"
+              />
             </strong>
             <span className="stat-card__hint">
               {stats.practicedCount > 0 ? `答对 ${stats.correctCount} 题` : '答题后自动统计'}
@@ -209,13 +222,17 @@ export function QuizHome({
           <button type="button" data-testid="stat-wrong" data-empty={stats.wrongCount === 0} className="stat-card stat-card--bad stat-card--action" onClick={() => onNavigate('wrong')}>
             <span className="stat-card__label">错题待攻克</span>
             <Icon className="stat-card__arrow" name="chevronRight" size={13} />
-            <strong className="stat-card__value">{stats.wrongCount}</strong>
+            <strong className="stat-card__value">
+              <TabularCounter value={stats.wrongCount} />
+            </strong>
             <span className="stat-card__hint">点击专项攻克</span>
           </button>
           <button type="button" data-testid="stat-fav" data-empty={stats.favCount === 0} className="stat-card stat-card--warn stat-card--action" onClick={() => onNavigate('fav')}>
             <span className="stat-card__label">重点收藏</span>
             <Icon className="stat-card__arrow" name="chevronRight" size={13} />
-            <strong className="stat-card__value">{stats.favCount}</strong>
+            <strong className="stat-card__value">
+              <TabularCounter value={stats.favCount} />
+            </strong>
             <span className="stat-card__hint">点击集中复盘</span>
           </button>
         </div>

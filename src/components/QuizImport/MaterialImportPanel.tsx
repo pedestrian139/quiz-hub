@@ -207,7 +207,7 @@ export function MaterialImportPanel({ scope, apiReady, library, initialFiles, on
           <button
             type="button"
             data-testid="import-reselect-btn"
-            className="qi-btn qi-btn--sm qi-back-btn liquid-glass-pill"
+            className="qi-btn qi-btn--sm qi-back-btn soft-control-pill"
             disabled={starting}
             onClick={() => {
               for (const controller of activeParsers.current.values()) controller.abort();

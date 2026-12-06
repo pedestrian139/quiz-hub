@@ -150,21 +150,23 @@
 }
 
 .qi-tabs {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 20px;
+  align-self: flex-start;
+  gap: 4px;
+  margin: 10px 20px;
+  padding: 4px;
+  border-radius: var(--apple-radius-pill);
   background: var(--apple-bg-subtle);
-  border-bottom: 1px solid var(--apple-border-subtle);
   flex-wrap: wrap;
   flex-shrink: 0;
 }
 
 .qi-tab {
-  min-height: 34px;
+  min-height: 32px;
   padding: 5px 14px;
   border-radius: var(--apple-radius-pill);
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
   color: var(--apple-text-tertiary);
   font-size: 13.5px;
@@ -172,7 +174,6 @@
 }
 
 .qi-tab:hover {
-  background: var(--apple-bg-hover);
   color: var(--apple-text-primary);
 }
 
@@ -1641,21 +1642,10 @@
   max-width: 100%;
 }
 
-.qi-back-btn.liquid-glass-pill {
+.qi-back-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 0;
-  border-radius: var(--apple-radius-pill);
-  background: var(--liquid-pill-fill);
-  color: var(--liquid-pill-ink);
-  box-shadow: var(--liquid-pill-shadow);
-  backdrop-filter: blur(20px) saturate(180%);
-  transition: scale var(--continuity-duration) cubic-bezier(.2, 1.5, .45, 1);
-}
-.qi-back-btn.liquid-glass-pill:hover:not(:disabled) { background: var(--liquid-pill-hover); }
-@media (prefers-reduced-motion: reduce) {
-  .qi-back-btn.liquid-glass-pill { transition: opacity 150ms ease-out; }
 }
 
 .qi-bank-card--clickable {
