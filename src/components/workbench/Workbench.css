@@ -241,8 +241,8 @@
 
 .workbench-menu--bank > .workbench-trigger.liquid-glass-pill {
   border: 0;
-  border-radius: var(--apple-radius-pill);
-  padding-inline: 12px;
+  border-radius: 16px;
+  padding-inline: 14px;
   background: var(--liquid-pill-fill);
   color: var(--liquid-pill-ink);
 }
