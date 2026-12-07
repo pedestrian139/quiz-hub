@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { HomeStats, QuestionType, UserStore } from '../types/quiz';
 import { getAccuracyTone } from '../core/questionUtils';
 import { computeModeStats } from '../core/quizEngine';
@@ -16,68 +16,19 @@ import { MockExamConfigModal, type MockExamConfig } from '../features/mock-exam'
 import type { FilterState, Notify } from './quizTypes';
 import './QuizHome.css';
 
-const TOUCH_OR_MOBILE_QUERY = '(max-width: 767px), (hover: none) and (pointer: coarse)';
-
-function readTouchOrMobile(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return Boolean(window.matchMedia(TOUCH_OR_MOBILE_QUERY).matches);
-}
-
-interface ModeCardDef {
-  mode: 'all' | QuestionType;
+interface TypeTileDef {
+  mode: QuestionType;
   title: string;
-  subtitle: string;
   badgeTone: string;
   icon: IconName;
-  wide?: boolean;
 }
 
-const MODE_CARDS: ModeCardDef[] = [
-  {
-    mode: 'all',
-    title: '总体刷题',
-    subtitle: '混合单选、多选、判断、简答与综合分析，模拟真实考卷结构全面演练',
-    badgeTone: 'brand',
-    icon: 'target',
-    wide: true,
-  },
-  {
-    mode: 'choice',
-    title: '单选题',
-    subtitle: '选项概念与方法辨析，点击或按数字/字母键即时判分',
-    badgeTone: 'brand',
-    icon: 'circleDot',
-  },
-  {
-    mode: 'multi',
-    title: '多选题',
-    subtitle: '多维度特征与要素组合判断，少选、多选或错选均判错',
-    badgeTone: 'teal',
-    icon: 'checkSquare',
-  },
-  {
-    mode: 'tf',
-    title: '判断题',
-    subtitle: '高频易混命题正误速判，精准扫除概念盲区',
-    badgeTone: 'ok',
-    icon: 'scale',
-  },
-  {
-    mode: 'short',
-    title: '简答题',
-    subtitle: '支持自主作答 AI 对照采分点批改，或展开参考答案三级自评',
-    badgeTone: 'warn',
-    icon: 'fileText',
-  },
-  {
-    mode: 'analysis',
-    title: '综合分析题',
-    subtitle: '跨章节系统流程设计、模型优劣对比与场景应用深度剖析',
-    badgeTone: 'purple',
-    icon: 'network',
-  },
+const TYPE_TILES: TypeTileDef[] = [
+  { mode: 'choice', title: '单选题', badgeTone: 'brand', icon: 'circleDot' },
+  { mode: 'multi', title: '多选题', badgeTone: 'teal', icon: 'checkSquare' },
+  { mode: 'tf', title: '判断题', badgeTone: 'ok', icon: 'scale' },
+  { mode: 'short', title: '简答题', badgeTone: 'warn', icon: 'fileText' },
+  { mode: 'analysis', title: '综合分析题', badgeTone: 'purple', icon: 'network' },
 ];
 
 export type QuizHomeFilters = Omit<FilterState, 'search'>;
@@ -116,20 +67,10 @@ export function QuizHome({
   onStartRecite,
   onNavigate,
 }: QuizHomeProps) {
-  const { bank, questions, chapters, counts } = viewModel;
+  const { bank, questions } = viewModel;
   const matchingCounts = useMemo(() => matchingModes(questions, filters), [questions, filters]);
   const accuracyTone = getAccuracyTone(stats.accuracyPct, stats.practicedCount);
-  const [isTouchOrMobile, setIsTouchOrMobile] = useState<boolean>(readTouchOrMobile);
   const [mockConfigOpen, setMockConfigOpen] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia(TOUCH_OR_MOBILE_QUERY);
-    const update = () => setIsTouchOrMobile(Boolean(media.matches));
-    update();
-    media.addEventListener?.('change', update);
-    return () => media.removeEventListener?.('change', update);
-  }, []);
 
   const bankOptions = useMemo(() => {
     const unique = dedupeSwitchableBanks(banks, activeBankId);
@@ -167,36 +108,15 @@ export function QuizHome({
     };
   }, [stats]);
 
+  const allCount = matchingCounts.all;
+  const allStats = modeStatsMap.all;
+
   return (
     <div className="page-wrap page-wrap--quiz">
       <section className="hero-card hero-card--quiz">
-        <div className="hero-eyebrow">
-          <span data-testid="quiz-badge-total" className="pill pill--primary">
-            题库共 {counts.total} 道题
-          </span>
-          <span className="pill pill--neutral">{chapters.length} 章全覆盖</span>
-          <span className="pill pill--subtle">
-            <Icon name="shield" size={13} />
-            独立保存进度 · 支持云同步
-          </span>
-        </div>
         <h1 className="hero-title">
           {bank.name} · <span className="hero-title__accent">刷题工作台</span>
         </h1>
-        <p className="hero-subtitle">
-          {isTouchOrMobile ? (
-            '选择目标题库与范围，点击任一题型卡片即可开始练习，支持 AI 深度解析。'
-          ) : (
-            <>
-              <span className="shortcut-only-copy">
-                支持键盘快捷键（1–4 / A–D 选项、1 / 0 判断、Enter 提交 / 下一题、← / → 切题）与 AI 深度解析。
-              </span>
-              <span className="touch-only-copy">
-                选择目标题库与范围，点击任一题型卡片即可开始练习，支持 AI 深度解析。
-              </span>
-            </>
-          )}
-        </p>
 
         <div className="bank-switcher-bar" aria-label="切换当前练习题库">
           <div className="bank-switcher-bar__control">
@@ -224,18 +144,25 @@ export function QuizHome({
             masterySub={ringMetrics.masterySub}
             compositePct={ringMetrics.compositePct}
             durationMs={850}
+            showLegend={false}
           />
 
           <div className="stats-grid" aria-label="做题统计概览">
-            <div data-testid="stat-done" className="stat-card">
-              <span className="stat-card__label">已练题数</span>
+            <div data-testid="stat-done" className="stat-card stat-card--ring">
+              <span className="stat-card__label">
+                <span className="stat-card__swatch stat-card__swatch--blue" aria-hidden="true" />
+                已练题数
+              </span>
               <strong className="stat-card__value">
                 <RollingNumber value={stats.practicedCount} durationMs={900} staggerMs={40} />
               </strong>
               <span className="stat-card__hint">总题库 {stats.totalCount} 题</span>
             </div>
-            <div data-testid="stat-acc" data-accuracy-tone={accuracyTone} className="stat-card">
-              <span className="stat-card__label">总正确率</span>
+            <div data-testid="stat-acc" data-accuracy-tone={accuracyTone} className="stat-card stat-card--ring">
+              <span className="stat-card__label">
+                <span className="stat-card__swatch stat-card__swatch--emerald" aria-hidden="true" />
+                总正确率
+              </span>
               <strong
                 data-testid="stat-acc-value"
                 data-accuracy-tone={accuracyTone}
@@ -253,16 +180,22 @@ export function QuizHome({
                 {stats.practicedCount > 0 ? `答对 ${stats.correctCount} 题` : '答题后自动统计'}
               </span>
             </div>
-            <button type="button" data-testid="stat-wrong" data-empty={stats.wrongCount === 0} className="stat-card stat-card--bad stat-card--action" onClick={() => onNavigate('wrong')}>
-              <span className="stat-card__label">错题待攻克</span>
+            <button type="button" data-testid="stat-wrong" data-empty={stats.wrongCount === 0} className="stat-card stat-card--ring stat-card--bad stat-card--action" onClick={() => onNavigate('wrong')}>
+              <span className="stat-card__label">
+                <span className="stat-card__swatch stat-card__swatch--bad" aria-hidden="true" />
+                错题待攻克
+              </span>
               <Icon className="stat-card__arrow" name="chevronRight" size={13} />
               <strong className="stat-card__value">
                 <RollingNumber value={stats.wrongCount} durationMs={900} staggerMs={40} />
               </strong>
               <span className="stat-card__hint">点击专项攻克</span>
             </button>
-            <button type="button" data-testid="stat-fav" data-empty={stats.favCount === 0} className="stat-card stat-card--warn stat-card--action" onClick={() => onNavigate('fav')}>
-              <span className="stat-card__label">重点收藏</span>
+            <button type="button" data-testid="stat-fav" data-empty={stats.favCount === 0} className="stat-card stat-card--ring stat-card--warn stat-card--action" onClick={() => onNavigate('fav')}>
+              <span className="stat-card__label">
+                <span className="stat-card__swatch stat-card__swatch--warn" aria-hidden="true" />
+                重点收藏
+              </span>
               <Icon className="stat-card__arrow" name="chevronRight" size={13} />
               <strong className="stat-card__value">
                 <RollingNumber value={stats.favCount} durationMs={900} staggerMs={40} />
@@ -278,120 +211,143 @@ export function QuizHome({
           <h2 className="section-head__title">选择刷题模式</h2>
         </div>
 
-        <WorkbenchFilterBar viewModel={viewModel} filters={filters} onChange={onChangeFilters} matchingCount={matchingCounts.all} />
+        <WorkbenchFilterBar viewModel={viewModel} filters={filters} onChange={onChangeFilters} matchingCount={allCount} />
 
-        <div className="mode-grid">
-          {MODE_CARDS.map((card) => {
-            const count = matchingCounts[card.mode];
-            const mStat = modeStatsMap[card.mode];
-            const isEmpty = count === 0;
-            return (
-              <Fragment key={card.mode}>
-              <button
-                type="button"
-                data-testid={`mode-${card.mode}`}
-                className={`mode-card mode-card--${card.badgeTone}${card.wide ? ' mode-card--wide' : ''}${isEmpty ? ' is-empty' : ''}`}
-                disabled={isEmpty}
-                onClick={() => { if (!isEmpty) onStartMode(card.mode, count); }}
-              >
-                <div className="mode-card__header">
-                  <div className="mode-card__title-group">
-                    <span className="mode-card__icon" aria-hidden="true">
-                      <Icon name={card.icon} size={20} />
-                    </span>
-                    <span className="mode-card__title">{card.title}</span>
-                  </div>
-                  <span className={`mode-card__count pill pill--${card.badgeTone}`}>
-                    {count} 题
-                  </span>
-                </div>
-                <p className="mode-card__desc">{card.subtitle}</p>
-                <div className="mode-card__footer">
-                  {mStat.practicedCount > 0 && mStat.accuracyPct !== null ? (
-                    <span className="mode-card__acc">
-                      已练 {mStat.practicedCount} 题 · 正确率 {mStat.accuracyPct}%
-                    </span>
-                  ) : (
-                    <span className="mode-card__acc mode-card__acc--muted">
-                      {isEmpty ? '当前筛选无匹配题目' : '尚未练习 · 点击开始'}
-                    </span>
-                  )}
-                  <span className="mode-card__arrow" aria-hidden="true">
-                    开始 <Icon name="arrowRight" size={15} />
-                  </span>
-                </div>
-              </button>
-              {card.mode === 'all' && (
+        {/* Tier 1: Core Modes (3 equal columns on desktop, stacked on mobile) */}
+        <div className="mode-core-grid">
+          <button
+            type="button"
+            data-testid="mode-all"
+            className={`mode-core-card mode-core-card--primary${allCount === 0 ? ' is-empty' : ''}`}
+            disabled={allCount === 0}
+            onClick={() => { if (allCount > 0) onStartMode('all', allCount); }}
+          >
+            <div className="mode-card__header">
+              <div className="mode-card__title-group">
+                <span className="mode-card__icon" aria-hidden="true">
+                  <Icon name="target" size={20} />
+                </span>
+                <span className="mode-card__title">总体刷题</span>
+              </div>
+              <span className="mode-card__count pill pill--brand tnum">{allCount} 题</span>
+            </div>
+            <div className="mode-core-card__spacer" aria-hidden="true" />
+            <div className="mode-card__footer">
+              {allStats.practicedCount > 0 && allStats.accuracyPct !== null ? (
+                <span className="mode-card__acc tnum">
+                  已练 {allStats.practicedCount} 题 · 正确率 {allStats.accuracyPct}%
+                </span>
+              ) : (
+                <span className="mode-card__acc mode-card__acc--muted">
+                  {allCount === 0 ? '无匹配题目' : '全题型混合演练'}
+                </span>
+              )}
+              <span className="mode-core-cta" aria-hidden="true">
+                开始刷题 <Icon name="arrowRight" size={14} />
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            data-testid="mode-mock-exam"
+            className={`mode-core-card mode-core-card--neutral mode-core-card--warn-accent${allCount === 0 ? ' is-empty' : ''}`}
+            disabled={allCount === 0}
+            onClick={() => {
+              if (allCount > 0) setMockConfigOpen(true);
+            }}
+          >
+            <div className="mode-card__header">
+              <div className="mode-card__title-group">
+                <span className="mode-card__icon mode-card__icon--warn" aria-hidden="true">
+                  <Icon name="clock" size={20} />
+                </span>
+                <span className="mode-card__title">模拟考场</span>
+              </div>
+              <span className="mode-card__count pill pill--warn tnum">{allCount} 题</span>
+            </div>
+            <p className="mode-card__desc mode-core-card__desc">
+              全真限时闭卷模考，交卷生成诊断报告
+            </p>
+            <div className="mode-card__footer">
+              <span className="mode-card__acc mode-card__acc--muted">
+                {allCount === 0 ? '无匹配题目' : '限时盲测 · 考后诊断'}
+              </span>
+              <span className="mode-card__arrow" aria-hidden="true">
+                配置 <Icon name="arrowRight" size={14} />
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            data-testid="mode-recite"
+            className={`mode-core-card mode-core-card--neutral mode-core-card--ok-accent${allCount === 0 ? ' is-empty' : ''}`}
+            disabled={allCount === 0}
+            onClick={() => {
+              if (allCount > 0) onStartRecite?.();
+            }}
+          >
+            <div className="mode-card__header">
+              <div className="mode-card__title-group">
+                <span className="mode-card__icon mode-card__icon--ok" aria-hidden="true">
+                  <Icon name="book" size={20} />
+                </span>
+                <span className="mode-card__title">背题模式</span>
+              </div>
+              <span className="mode-card__count pill pill--ok tnum">{allCount} 题</span>
+            </div>
+            <p className="mode-card__desc mode-core-card__desc">
+              直接高亮答案并展开解析，考前极速过题
+            </p>
+            <div className="mode-card__footer">
+              <span className="mode-card__acc mode-card__acc--muted">
+                {allCount === 0 ? '无匹配题目' : '不计入错题与统计'}
+              </span>
+              <span className="mode-card__arrow" aria-hidden="true">
+                进入 <Icon name="arrowRight" size={14} />
+              </span>
+            </div>
+          </button>
+        </div>
+
+        {/* Tier 2: Compact 5-Column Question Type Tiles */}
+        <div className="mode-types-section">
+          <h3 className="mode-subhead">按题型专项</h3>
+          <div className="mode-type-grid">
+            {TYPE_TILES.map((tile) => {
+              const count = matchingCounts[tile.mode];
+              const mStat = modeStatsMap[tile.mode];
+              const isEmpty = count === 0;
+              return (
                 <button
+                  key={tile.mode}
                   type="button"
-                  data-testid="mode-mock-exam"
-                  className={`mode-card mode-card--warn${count === 0 ? ' is-empty' : ''}`}
-                  disabled={count === 0}
-                  onClick={() => {
-                    if (count > 0) setMockConfigOpen(true);
-                  }}
+                  data-testid={`mode-${tile.mode}`}
+                  className={`mode-type-tile mode-type-tile--${tile.badgeTone}${isEmpty ? ' is-empty' : ''}`}
+                  disabled={isEmpty}
+                  onClick={() => { if (!isEmpty) onStartMode(tile.mode, count); }}
                 >
-                  <div className="mode-card__header">
-                    <div className="mode-card__title-group">
-                      <span className="mode-card__icon" aria-hidden="true">
-                        <Icon name="clock" size={20} />
+                  <div className="mode-type-tile__top">
+                    <span className="mode-type-tile__lead">
+                      <span className="mode-type-tile__icon" aria-hidden="true">
+                        <Icon name={tile.icon} size={15} />
                       </span>
-                      <span className="mode-card__title">模拟考场</span>
-                    </div>
-                    <span className="mode-card__count pill pill--warn">
-                      {count} 题
+                      <span className="mode-type-tile__title">{tile.title}</span>
                     </span>
+                    <span className="mode-type-tile__count tnum">{count} 题</span>
                   </div>
-                  <p className="mode-card__desc">
-                    全真限时闭卷模考，答题期间隐藏解析，交卷生成分章节诊断报告
-                  </p>
-                  <div className="mode-card__footer">
-                    <span className="mode-card__acc mode-card__acc--muted">
-                      {count === 0 ? '当前筛选无匹配题目' : '限时盲测 · 存疑标记 · 考后诊断'}
-                    </span>
-                    <span className="mode-card__arrow" aria-hidden="true">
-                      配置 <Icon name="arrowRight" size={15} />
-                    </span>
+                  <div className="mode-type-tile__meta tnum">
+                    {mStat.practicedCount > 0 && mStat.accuracyPct !== null
+                      ? `已练 ${mStat.practicedCount} · ${mStat.accuracyPct}%`
+                      : isEmpty
+                        ? '无匹配'
+                        : '尚未练习'}
                   </div>
                 </button>
-              )}
-              {card.mode === 'all' && (
-                <button
-                  type="button"
-                  data-testid="mode-recite"
-                  className={`mode-card mode-card--ok${count === 0 ? ' is-empty' : ''}`}
-                  disabled={count === 0}
-                  onClick={() => {
-                    if (count > 0) onStartRecite?.();
-                  }}
-                >
-                  <div className="mode-card__header">
-                    <div className="mode-card__title-group">
-                      <span className="mode-card__icon" aria-hidden="true">
-                        <Icon name="book" size={20} />
-                      </span>
-                      <span className="mode-card__title">背题模式</span>
-                    </div>
-                    <span className="mode-card__count pill pill--ok">
-                      {count} 题
-                    </span>
-                  </div>
-                  <p className="mode-card__desc">
-                    直接高亮正确答案并默认展开解析，配合 ← / → 考前极速过题
-                  </p>
-                  <div className="mode-card__footer">
-                    <span className="mode-card__acc mode-card__acc--muted">
-                      {count === 0 ? '当前筛选无匹配题目' : '高亮答案 · 不计入错题与统计'}
-                    </span>
-                    <span className="mode-card__arrow" aria-hidden="true">
-                      背题 <Icon name="arrowRight" size={15} />
-                    </span>
-                  </div>
-                </button>
-              )}
-              </Fragment>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </section>
 
