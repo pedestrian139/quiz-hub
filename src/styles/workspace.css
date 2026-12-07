@@ -1805,6 +1805,75 @@ textarea::placeholder {
   color: var(--apple-text-secondary);
 }
 
+/* Compact Hub Entry Cards */
+.hub-card--compact {
+  padding: 18px 20px;
+  gap: 12px;
+  border-radius: 20px;
+  justify-content: center;
+}
+
+.hub-card--compact .hub-card__head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hub-card--compact .hub-card__lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.hub-card--compact .hub-card__icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+.hub-card--compact .hub-card__title {
+  margin: 0;
+  font-size: 18.5px;
+}
+
+.hub-card--compact .hub-card__arrow-only {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--apple-accent-text);
+  background: var(--apple-bg-subtle);
+  flex-shrink: 0;
+  transition: transform 200ms cubic-bezier(0.22, 1.08, 0.36, 1), background-color 180ms ease;
+}
+
+.hub-card--notes.hub-card--compact .hub-card__arrow-only {
+  color: var(--teal);
+}
+
+.hub-card--compact:hover .hub-card__arrow-only {
+  transform: translateX(3px);
+  background: var(--apple-bg-hover);
+}
+
+.hub-card--compact .hub-card__meta {
+  margin-top: 0;
+  padding-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .hub-card--compact {
+    padding: 16px;
+    gap: 10px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-wrap--session :is(.btn, .btn-flag, .btn-edit-question).liquid-glass-pill { transition: opacity 150ms ease-out; }
 }

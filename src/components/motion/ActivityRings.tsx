@@ -11,6 +11,7 @@ export interface ActivityRingsProps {
   masterySub: string;
   compositePct: number;
   durationMs?: number;
+  showLegend?: boolean;
   className?: string;
 }
 
@@ -44,6 +45,7 @@ export function ActivityRings({
   masterySub,
   compositePct,
   durationMs = 850,
+  showLegend = true,
   className,
 }: ActivityRingsProps) {
   const uid = useId().replace(/:/g, '');
@@ -157,7 +159,7 @@ export function ActivityRings({
   return (
     <div
       data-testid="activity-rings"
-      className={`activity-rings${className ? ` ${className}` : ''}`}
+      className={`activity-rings${showLegend ? '' : ' activity-rings--compact'}${className ? ` ${className}` : ''}`}
       aria-label="学习活动同心圆环概览"
     >
       <div className="activity-rings__stage">
@@ -236,46 +238,48 @@ export function ActivityRings({
         </div>
       </div>
 
-      <div className="activity-rings__legend">
-        <div className="activity-rings__row">
-          <div className="activity-rings__row-left">
-            <span className="activity-rings__swatch activity-rings__swatch--blue" aria-hidden="true" />
-            <div>
-              <div className="activity-rings__name">刷题进度</div>
-              <div className="activity-rings__sub">{progressSub}</div>
+      {showLegend && (
+        <div className="activity-rings__legend">
+          <div className="activity-rings__row">
+            <div className="activity-rings__row-left">
+              <span className="activity-rings__swatch activity-rings__swatch--blue" aria-hidden="true" />
+              <div>
+                <div className="activity-rings__name">刷题进度</div>
+                <div className="activity-rings__sub">{progressSub}</div>
+              </div>
+            </div>
+            <div className="activity-rings__pct">
+              <RollingNumber value={targetProgress} suffix="%" durationMs={900} staggerMs={40} />
             </div>
           </div>
-          <div className="activity-rings__pct">
-            <RollingNumber value={targetProgress} suffix="%" durationMs={900} staggerMs={40} />
-          </div>
-        </div>
 
-        <div className="activity-rings__row">
-          <div className="activity-rings__row-left">
-            <span className="activity-rings__swatch activity-rings__swatch--emerald" aria-hidden="true" />
-            <div>
-              <div className="activity-rings__name">总正确率</div>
-              <div className="activity-rings__sub">{accuracySub}</div>
+          <div className="activity-rings__row">
+            <div className="activity-rings__row-left">
+              <span className="activity-rings__swatch activity-rings__swatch--emerald" aria-hidden="true" />
+              <div>
+                <div className="activity-rings__name">总正确率</div>
+                <div className="activity-rings__sub">{accuracySub}</div>
+              </div>
+            </div>
+            <div className="activity-rings__pct">
+              <RollingNumber value={targetAccuracy} suffix="%" durationMs={900} staggerMs={40} />
             </div>
           </div>
-          <div className="activity-rings__pct">
-            <RollingNumber value={targetAccuracy} suffix="%" durationMs={900} staggerMs={40} />
-          </div>
-        </div>
 
-        <div className="activity-rings__row">
-          <div className="activity-rings__row-left">
-            <span className="activity-rings__swatch activity-rings__swatch--amber" aria-hidden="true" />
-            <div>
-              <div className="activity-rings__name">错题攻克</div>
-              <div className="activity-rings__sub">{masterySub}</div>
+          <div className="activity-rings__row">
+            <div className="activity-rings__row-left">
+              <span className="activity-rings__swatch activity-rings__swatch--amber" aria-hidden="true" />
+              <div>
+                <div className="activity-rings__name">错题攻克</div>
+                <div className="activity-rings__sub">{masterySub}</div>
+              </div>
+            </div>
+            <div className="activity-rings__pct">
+              <RollingNumber value={targetMastery} suffix="%" durationMs={900} staggerMs={40} />
             </div>
           </div>
-          <div className="activity-rings__pct">
-            <RollingNumber value={targetMastery} suffix="%" durationMs={900} staggerMs={40} />
-          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -5,7 +5,6 @@ import { computeHomeStats } from '../core/quizEngine';
 import {
   NOTES,
   QUESTION_TYPES,
-  SECTION_COUNT,
   TYPE_NAME,
 } from '../data/catalog';
 import type { BankViewModel } from '../utils/bankCatalog';
@@ -124,18 +123,19 @@ export function HubPage({
         <a
           href={ROUTE_HASH.quiz}
           data-testid="hub-card-quiz"
-          className="hub-card hub-card--quiz"
+          className="hub-card hub-card--quiz hub-card--compact"
         >
-          <div className="hub-card__top">
-            <span className="hub-card__icon" aria-hidden="true">
-              <Icon name="pen" size={22} />
+          <div className="hub-card__head-row">
+            <div className="hub-card__lead">
+              <span className="hub-card__icon" aria-hidden="true">
+                <Icon name="pen" size={20} />
+              </span>
+              <h2 className="hub-card__title">刷题工具</h2>
+            </div>
+            <span className="hub-card__arrow-only" aria-hidden="true">
+              <Icon name="arrowRight" size={18} />
             </span>
-            <span className="pill pill--brand">{counts.total} 题全题型演练</span>
           </div>
-          <h2 className="hub-card__title">刷题工具</h2>
-          <p className="hub-card__desc">
-            支持单选、多选、判断、简答与综合分析五种题型；提供章节多选、来源筛选、关键词检索、答题卡筛选速跳、LaTeX 公式排版与 AI 深度解析追问。
-          </p>
           <div className="hub-card__meta">
             <span>
               已练 <strong>{stats.practicedCount}</strong> 题
@@ -152,38 +152,24 @@ export function HubPage({
               错题 <strong>{stats.wrongCount}</strong>
             </span>
           </div>
-          <span className="hub-card__cta">
-            进入刷题工具 <Icon name="arrowRight" size={16} />
-          </span>
         </a>
 
         <a
           href={ROUTE_HASH.notes}
           data-testid="hub-card-notes"
-          className="hub-card hub-card--notes"
+          className="hub-card hub-card--notes hub-card--compact hub-card--compact-single"
         >
-          <div className="hub-card__top">
-            <span className="hub-card__icon" aria-hidden="true">
-              <Icon name="book" size={22} />
-            </span>
-            <span className="pill pill--teal">
-              {NOTES.chapters.length} 章 · {NOTES.appendices.length} 附录
+          <div className="hub-card__head-row">
+            <div className="hub-card__lead">
+              <span className="hub-card__icon" aria-hidden="true">
+                <Icon name="book" size={20} />
+              </span>
+              <h2 className="hub-card__title">知识点手册</h2>
+            </div>
+            <span className="hub-card__arrow-only" aria-hidden="true">
+              <Icon name="arrowRight" size={18} />
             </span>
           </div>
-          <h2 className="hub-card__title">知识点手册</h2>
-          <p className="hub-card__desc">
-            涵盖 QuizHub 使用指南、沉浸式工作台快捷键体系、AI 智能洗题分段校对流程与多轮追问技巧，支持关键词检索与打印。
-          </p>
-          <div className="hub-card__meta">
-            <span>
-              <strong>{SECTION_COUNT}</strong> 核心小节
-            </span>
-            <span className="hub-card__sep" aria-hidden="true">·</span>
-            <span>快捷键 / 洗题技巧 / 速查表</span>
-          </div>
-          <span className="hub-card__cta">
-            查阅知识点手册 <Icon name="arrowRight" size={16} />
-          </span>
         </a>
       </section>
 
