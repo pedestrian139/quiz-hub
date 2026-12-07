@@ -70,6 +70,7 @@ export function GlobalMaterialImport({ scope, importOpen, apiReady, abortRequest
     <>
       <BackgroundImportCapsule
         snapshot={snapshot} hidden={importOpen} summary={materialResultSummary(result)}
+        extractedCount={result.bank?.questions.length ?? 0}
         onOpen={() => {
           if (needsAttention) setDismissed(false);
           else onOpenMaterial();
