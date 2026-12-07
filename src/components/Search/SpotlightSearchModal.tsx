@@ -1,7 +1,8 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { createQuestionSearchIndex, type HighlightRange } from '../../core/fuzzySearch';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createQuestionSearchIndex } from '../../core/fuzzySearch';
 import { TYPE_NAME } from '../../data/catalog';
 import type { ChapterMeta, Question } from '../../types/quiz';
+import { RichContent } from '../RichContent';
 import { Icon } from '../ui/Icons';
 import { useIsPresent, useReducedMotion } from 'motion/react';
 import { FluidModalSurface } from '../motion';
@@ -14,18 +15,6 @@ interface SpotlightSearchModalProps {
   bankName: string;
   onClose: () => void;
   onStart: (ids: string[]) => void;
-}
-
-function HighlightedStem({ stem, ranges }: { stem: string; ranges: readonly HighlightRange[] }) {
-  return <>
-    {ranges.map(({ start, end }, index) => (
-      <Fragment key={start}>
-        {stem.slice(ranges[index - 1]?.end ?? 0, start)}
-        <mark>{stem.slice(start, end)}</mark>
-      </Fragment>
-    ))}
-    {stem.slice(ranges.at(-1)?.end ?? 0)}
-  </>;
 }
 
 export function SpotlightSearchModal({ questions, chapterById, bankName, onClose, onStart }: SpotlightSearchModalProps) {
@@ -243,7 +232,7 @@ export function SpotlightSearchModal({ questions, chapterById, bankName, onClose
             <div ref={bodyRef} className="spotlight__body-content">
               {results.length > 0 ? (
                 <ul ref={listRef} className="spotlight__results" aria-label="匹配题目">
-                  {results.map(({ question, matchedFields, stemHighlights }) => {
+                  {results.map(({ question, matchedFields }) => {
                     const { id, stem, type, chapter } = question;
                     const hideFieldText = !matchedFields.includes('stem');
                     return (
@@ -262,7 +251,9 @@ export function SpotlightSearchModal({ questions, chapterById, bankName, onClose
                               {hideFieldText && matchedFields.includes('options') && <span className="spotlight__tag">命中选项</span>}
                               {hideFieldText && matchedFields.includes('explanation') && <span className="spotlight__tag">命中解析</span>}
                             </span>
-                            <span className="spotlight__stem"><HighlightedStem stem={stem} ranges={stemHighlights} /></span>
+                            <span className="spotlight__stem">
+                              <RichContent content={stem} className="spotlight__rich" />
+                            </span>
                           </span>
                         </label>
                         <button type="button" className="spotlight__practice" onClick={() => onStart([id])}>刷这题</button>
