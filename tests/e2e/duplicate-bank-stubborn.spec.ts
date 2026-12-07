@@ -130,36 +130,35 @@ test.describe('Duplicate 335-Bank Prevention (Desktop & Mobile)', () => {
     await signIn(page, email);
 
     const switcher = page.getByTestId('bank-switcher');
+    const list = page.getByRole('listbox', { name: '当前题库' });
+    const mergedBank = list.getByRole('option', { name: /335 题/ });
+    const legacyBank = list.locator('[data-value="builtin-ai-intro"]');
 
     // Wait for cloud hydration & dedup to settle
-    await expect.poll(async () => {
-      const texts = await switcher.locator('option').allTextContents();
-      return texts.filter((t) => t.includes('335 题')).length;
-    }).toBe(1);
+    await switcher.click();
+    await expect(mergedBank).toHaveCount(1);
 
-    await expect(switcher.locator('option[value="builtin-ai-intro"]')).toHaveCount(0);
+    await expect(legacyBank).toHaveCount(0);
 
-    const hubOptionTexts = await switcher.locator('option').allTextContents();
+    const hubOptionTexts = await list.getByRole('option').allTextContents();
     expect(hubOptionTexts.filter((t) => t.includes('人工智能导论'))).toHaveLength(1);
     await assertFullLayoutAudit(page);
 
     // Select the single merged 335-question bank and verify migrated progress & QuizHome switcher
-    const targetValue = await switcher
-      .locator('option', { hasText: '335 题' })
-      .first()
-      .getAttribute('value');
+    const targetValue = await mergedBank.getAttribute('data-value');
     expect(targetValue).toBeTruthy();
     expect(targetValue).not.toBe('builtin-ai-intro');
-    await switcher.selectOption(targetValue!);
+    await mergedBank.click();
 
     await clickNav(page, 'quiz');
     await expect(page.getByTestId('stat-done')).toContainText('2');
     await expect(page.getByTestId('stat-wrong')).toContainText('1');
     await expect(page.getByTestId('stat-fav')).toContainText('2');
 
-    const quizOptionTexts = await switcher.locator('option').allTextContents();
+    await switcher.click();
+    const quizOptionTexts = await list.getByRole('option').allTextContents();
     expect(quizOptionTexts.filter((t) => t.includes('335 题'))).toHaveLength(1);
-    await expect(switcher.locator('option[value="builtin-ai-intro"]')).toHaveCount(0);
+    await expect(legacyBank).toHaveCount(0);
     await assertFullLayoutAudit(page);
 
     // Reload page and confirm builtin-ai-intro & deleted clone do NOT resurrect
@@ -167,10 +166,8 @@ test.describe('Duplicate 335-Bank Prevention (Desktop & Mobile)', () => {
     await ensureMobileAccountControlsVisible(page);
     await expect(page.getByTestId('user-menu-trigger')).toBeVisible();
     await closeMobileSidebar(page);
-    await expect.poll(async () => {
-      const texts = await switcher.locator('option').allTextContents();
-      return texts.filter((t) => t.includes('335 题')).length;
-    }).toBe(1);
-    await expect(switcher.locator('option[value="builtin-ai-intro"]')).toHaveCount(0);
+    await switcher.click();
+    await expect(mergedBank).toHaveCount(1);
+    await expect(legacyBank).toHaveCount(0);
   });
 });

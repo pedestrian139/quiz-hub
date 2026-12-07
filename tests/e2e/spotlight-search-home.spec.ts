@@ -1,7 +1,7 @@
 import { assertNoHorizontalOverflow } from './helpers/audit';
 import { FIXTURE_BANK, seedFixtureBank } from './helpers/fixtureBank';
 import { expect, test } from './helpers/fixtures';
-import { gotoRoute, quizProgressText, switchThemeMode } from './helpers/selectors';
+import { clickNav, gotoRoute, quizProgressText, switchThemeMode } from './helpers/selectors';
 import { makeEmptyStore } from './helpers/storage';
 
 const questions = [
@@ -25,7 +25,8 @@ const questions = [
 const bank = { ...FIXTURE_BANK, questions };
 
 test('opens Spotlight globally, highlights fuzzy matches, and practices selected questions without spoilers', async ({ page }) => {
-  await seedFixtureBank(page, bank, makeEmptyStore(), { targetHashRoute: '#/notes' });
+  await seedFixtureBank(page, bank, makeEmptyStore());
+  await clickNav(page, 'notes');
   await page.getByTestId('global-search-trigger').click();
   const dialog = page.getByRole('dialog', { name: '搜索题目', exact: true });
   const input = dialog.getByRole('searchbox');

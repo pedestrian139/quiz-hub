@@ -1,10 +1,9 @@
 import { useMemo } from 'react';
 import type { HomeStats, UserStore } from '../types/quiz';
-import { getAccuracyTone, getOriginLabel } from '../core/questionUtils';
+import { getAccuracyTone } from '../core/questionUtils';
 import { computeHomeStats } from '../core/quizEngine';
 import {
   NOTES,
-  QUESTION_ORIGINS,
   QUESTION_TYPES,
   SECTION_COUNT,
   TYPE_NAME,
@@ -89,23 +88,9 @@ export function HubPage({
   return (
     <div className="page-wrap page-wrap--hub">
       <section className="hero-card hero-card--hub">
-        <div className="hero-eyebrow">
-          <span className="pill pill--brand">
-            <Icon name="sparkles" size={13} />
-            QuizHub · AI 智能刷题门户
-          </span>
-          <span className="pill pill--subtle">
-            <Icon name="shield" size={13} />
-            多题库管理 · 本地与云端同步
-          </span>
-        </div>
-
         <h1 className="hero-title">
           QuizHub · <span className="hero-title__accent">复习中心</span>
         </h1>
-        <p className="hero-subtitle">
-          集「AI 智能洗题导入」「沉浸式刷题工作台」与「流式 AI 深度解析与多轮追问」于一体的自主学习平台。当前激活题库为「{bank.name}」，支持随时导入自定义题库并多端同步学习进度。
-        </p>
 
         <div className="bank-switcher-bar" aria-label="题库切换与智能导入">
           <div className="bank-switcher-bar__control">
@@ -127,23 +112,9 @@ export function HubPage({
           <span data-testid="hub-badge-total" className="pill pill--primary">
             共 {counts.total} 道题
           </span>
-          <span data-testid="hub-badge-chapters" className="pill pill--neutral">
-            {usesGuideHandbook
-              ? `覆盖 ${chapters.length} 章 · ${SECTION_COUNT} 小节`
-              : `覆盖 ${chapters.length} 章`}
-          </span>
           {QUESTION_TYPES.map((type) => (
             <span key={type} className={`pill pill--type pill--type-${type}`}>
               {TYPE_NAME[type]} {counts.byType[type]}
-            </span>
-          ))}
-        </div>
-
-        <div className="origin-row" aria-label="题目来源分布">
-          {QUESTION_ORIGINS.map((origin) => (
-            <span key={origin} className={`origin-chip origin-chip--${origin}`}>
-              <span className="origin-chip__dot" aria-hidden="true" />
-              {getOriginLabel(origin)}：{counts.byOrigin[origin]} 题
             </span>
           ))}
         </div>

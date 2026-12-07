@@ -1,0 +1,401 @@
+/* ==========================================================================
+   QuizHub Continuity Motion, Tier-3 Soft Pills & 16px Liquid Glass Primitives
+   ========================================================================== */
+
+.elastic-tabs {
+  position: relative;
+  isolation: isolate;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.elastic-tabs > :is(a, button) {
+  position: relative;
+  z-index: 1;
+}
+
+.elastic-tabs > :is(a, button):focus {
+  outline: none;
+}
+
+.elastic-tabs > :is(a, button):focus-visible {
+  outline: 2px solid var(--liquid-focus);
+  outline-offset: -2px;
+}
+
+/* 3-layer isolated capsule: outer shadow -> hard-clipped middle -> optical inner */
+.elastic-tab-capsule {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--apple-radius-pill);
+  transform-origin: left center;
+  background: transparent;
+  box-shadow: var(--liquid-cap-shadow);
+  will-change: transform, opacity;
+}
+
+.elastic-tab-capsule__clip {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  clip-path: inset(0 round 9999px);
+  overflow: hidden;
+  isolation: isolate;
+  transform: translateZ(0);
+}
+
+.elastic-tab-capsule__lens {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.elastic-tab-capsule__refract-bg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  background: var(--apple-bg-surface);
+  opacity: 0.42;
+}
+
+.elastic-tab-capsule__tint {
+  position: absolute;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
+  background: var(--liquid-tab-fill);
+  box-shadow: var(--liquid-cap-glow);
+}
+
+/* Tier 3: minimal micro-grey / text pill button */
+.soft-control-pill {
+  border: 0;
+  border-radius: var(--apple-radius-pill);
+  background: var(--soft-pill-bg);
+  color: var(--apple-text-primary);
+  transition:
+    scale var(--continuity-duration) cubic-bezier(0.2, 1.5, 0.45, 1),
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.soft-control-pill:hover:not(:disabled) {
+  background: var(--soft-pill-hover);
+  color: var(--apple-text-primary);
+}
+
+.soft-control-pill:focus {
+  outline: none;
+}
+
+.soft-control-pill:focus-visible {
+  outline: 2px solid var(--liquid-focus);
+  outline-offset: 2px;
+}
+
+.soft-control-pill:active:not(:disabled),
+.right-sidebar__bank-toggle:active:not(:disabled) .soft-control-pill {
+  scale: 0.95;
+  transition-duration: calc(var(--continuity-duration) / 2);
+}
+
+.liquid-chevron {
+  flex-shrink: 0;
+  transition: rotate var(--continuity-duration) cubic-bezier(0.24, 0.75, 0.25, 1.15);
+}
+
+[aria-expanded='true'] > .liquid-chevron,
+[aria-expanded='true'] .soft-control-pill > .liquid-chevron {
+  rotate: 180deg;
+}
+
+/* Tier 1 Focus #2: corner-anchored frosted liquid-glass bank popover */
+.liquid-bank-anchor {
+  position: relative;
+  min-width: 0;
+  max-width: min(100%, 390px);
+}
+
+.liquid-bank-anchor[data-open='true'] {
+  z-index: 30;
+}
+
+.liquid-bank-anchor > .liquid-bank-trigger.soft-control-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 14px;
+  gap: 8px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--soft-pill-bg);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.liquid-bank-anchor > .liquid-bank-trigger.soft-control-pill:hover:not(:disabled),
+.liquid-bank-anchor > .liquid-bank-trigger.soft-control-pill[aria-expanded='true'] {
+  border: 0;
+  background: var(--soft-pill-hover);
+}
+
+.liquid-bank-trigger:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.liquid-bank-trigger__text {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.liquid-bank-trigger__text small {
+  color: var(--apple-text-secondary);
+  font-size: 10.5px;
+  font-weight: 550;
+}
+
+.liquid-bank-trigger__text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--apple-text-primary);
+}
+
+.liquid-pop {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  width: max(100%, 280px);
+  max-width: min(340px, calc(100vw - 32px));
+  border-radius: 20px;
+  background: transparent;
+  box-shadow: var(--liquid-pop-shadow);
+  transform-origin: 14px -8px;
+  animation: liquid-pop-in var(--continuity-duration) cubic-bezier(0.22, 1.25, 0.36, 1) both;
+}
+
+.liquid-pop__glass {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  clip-path: inset(0 round 20px);
+  pointer-events: none;
+  background: var(--liquid-pop-bg);
+  -webkit-backdrop-filter: var(--liquid-pop-blur);
+  backdrop-filter: var(--liquid-pop-blur);
+}
+
+.liquid-pop__refract {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  clip-path: inset(0 round 20px);
+  pointer-events: none;
+  background: transparent;
+  box-shadow: var(--liquid-pop-glow);
+}
+
+.liquid-pop__list {
+  position: relative;
+  z-index: 2;
+  padding: 6px;
+  border-radius: 20px;
+  max-height: min(310px, 55dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+
+.liquid-pop__option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--apple-text-primary);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: start;
+  cursor: pointer;
+  outline: none;
+  box-shadow: none;
+  opacity: 0;
+  animation: liquid-opt-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(60ms + var(--stagger-i, 0) * 25ms) forwards;
+  transition: background-color 140ms ease;
+}
+
+.liquid-pop__option:focus,
+.liquid-pop__option:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.liquid-pop__option[data-active='true'],
+.liquid-pop__option:hover {
+  background: var(--soft-pill-bg);
+}
+
+.liquid-pop__option[aria-selected='true'],
+.liquid-pop__option[aria-selected='true']:hover {
+  background: var(--liquid-list-selected);
+}
+
+.liquid-pop__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.liquid-pop__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.liquid-pop__meta {
+  font-size: 12px;
+  color: var(--apple-text-secondary);
+}
+
+.liquid-pop__check {
+  flex: none;
+  color: var(--apple-accent);
+}
+
+@keyframes liquid-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes liquid-opt-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Pattern 2.4: Tabular wheel counter */
+.tabular-counter {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-counter__wheel {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-counter--roll-up {
+  animation: tabular-roll-up 300ms cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+.tabular-counter--roll-down {
+  animation: tabular-roll-down 300ms cubic-bezier(0.22, 1.15, 0.36, 1);
+}
+
+@keyframes tabular-roll-up {
+  from {
+    opacity: 0.45;
+    transform: translateY(34%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes tabular-roll-down {
+  from {
+    opacity: 0.45;
+    transform: translateY(-34%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Tab panel cross-slide */
+html[data-tab-transition] { view-transition-name: none; }
+html[data-tab-transition] [data-tab-panel] {
+  view-transition-name: phase-tab-panel;
+}
+
+::view-transition { pointer-events: none; }
+::view-transition-group(phase-tab-panel) { animation: none; }
+::view-transition-image-pair(phase-tab-panel) { isolation: auto; }
+::view-transition-old(phase-tab-panel),
+::view-transition-new(phase-tab-panel) {
+  animation-duration: var(--continuity-duration);
+  animation-timing-function: ease-out;
+  animation-fill-mode: backwards;
+  mix-blend-mode: normal;
+}
+::view-transition-old(phase-tab-panel) { animation-name: phase-tab-exit; }
+::view-transition-new(phase-tab-panel) { animation-name: phase-tab-enter; }
+
+@keyframes phase-tab-exit {
+  from { opacity: 1; transform: translateX(0); }
+  30%, to { opacity: 0; transform: translateX(calc(-8px * var(--tab-panel-direction))); }
+}
+@keyframes phase-tab-enter {
+  from, 50% { opacity: 0; transform: translateX(calc(8px * var(--tab-panel-direction))); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soft-control-pill,
+  .soft-control-pill:active:not(:disabled),
+  .right-sidebar__bank-toggle:active:not(:disabled) .soft-control-pill {
+    scale: none;
+    transition: opacity 150ms ease-out;
+  }
+  .soft-control-pill:active:not(:disabled) { opacity: 0.82; }
+  .liquid-chevron { transition: none; }
+  .liquid-pop { animation: phase-tab-fade-in 150ms ease-out both; transform: none; }
+  .liquid-pop__option { animation: none; opacity: 1; transform: none; }
+  .tabular-counter--roll-up,
+  .tabular-counter--roll-down { animation: none; }
+  ::view-transition-old(phase-tab-panel) { animation: phase-tab-fade-out 150ms linear both; }
+  ::view-transition-new(phase-tab-panel) { animation: phase-tab-fade-in 150ms linear both; }
+}
+
+@media (max-width: 767px) {
+  :root[data-theme] { --continuity-duration: 360ms; }
+}
+
+@keyframes phase-tab-fade-out { from { opacity: 1; } 30%, to { opacity: 0; } }
+@keyframes phase-tab-fade-in { from, 50% { opacity: 0; } to { opacity: 1; } }

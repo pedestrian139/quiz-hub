@@ -1,0 +1,456 @@
+/* ==========================================================================
+   QuizHub Phase 7C · RollingNumber, Concentric ActivityRings & ReasoningCollapse
+   ========================================================================== */
+
+:root {
+  --phase7c-roll-dur: 900ms;
+  --phase7c-roll-stagger: 40ms;
+  --phase7c-ring-dur: 850ms;
+  --phase7c-ease-spring: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --phase7c-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* --------------------------------------------------------------------------
+   1. RollingNumber (Pattern 2.4 · Tabular Odometer, zero text duplication)
+   -------------------------------------------------------------------------- */
+.rolling-number {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  line-height: 1.15;
+}
+
+.rolling-number__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.rolling-number__visual {
+  display: inline-flex;
+  align-items: baseline;
+  line-height: 1.15;
+}
+
+.rolling-number__digit {
+  position: relative;
+  display: inline-block;
+  overflow: hidden;
+  height: 1.15em;
+  line-height: 1.15em;
+  vertical-align: bottom;
+}
+
+.rolling-number__digit::before {
+  content: "0";
+  visibility: hidden;
+  display: inline-block;
+  line-height: 1.15em;
+  pointer-events: none;
+}
+
+.rolling-number__strip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 11.5em;
+  line-height: 1.15em;
+  transform: translate3d(0, calc(var(--digit, 0) * -10%), 0);
+  transition: transform var(--rolling-duration, var(--phase7c-roll-dur)) var(--phase7c-ease-spring);
+  transition-delay: calc(var(--stagger, 0) * var(--rolling-stagger, var(--phase7c-roll-stagger)));
+  will-change: transform;
+}
+
+.rolling-number__strip::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  white-space: pre;
+  display: block;
+  width: 100%;
+  height: 11.5em;
+  line-height: 1.15em;
+  text-align: center;
+}
+
+.rolling-number__static {
+  display: inline-block;
+  line-height: 1.15em;
+  white-space: pre;
+}
+
+.rolling-number__static::before {
+  content: attr(data-char);
+}
+
+.rolling-number.is-reduced-flash {
+  animation: phase7c-reduced-fade 150ms ease-out;
+}
+
+@keyframes phase7c-reduced-fade {
+  0% { opacity: 0.45; }
+  100% { opacity: 1; }
+}
+
+/* --------------------------------------------------------------------------
+   2. Concentric ActivityRings (Pattern 6.4 · OKLCH & Concentric Radii)
+   -------------------------------------------------------------------------- */
+.activity-rings {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--apple-bg-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-rings__stage {
+  position: relative;
+  width: 164px;
+  height: 164px;
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+}
+
+.activity-rings__svg {
+  width: 164px;
+  height: 164px;
+  overflow: visible;
+}
+
+.activity-rings__track {
+  fill: none;
+  stroke-width: 16;
+}
+
+.activity-rings__track--blue { stroke: rgba(0, 113, 227, 0.13); }
+.activity-rings__track--emerald { stroke: rgba(16, 185, 129, 0.14); }
+.activity-rings__track--amber { stroke: rgba(245, 158, 11, 0.15); }
+
+[data-theme='dark'] .activity-rings__track--blue { stroke: rgba(94, 168, 255, 0.14); }
+[data-theme='dark'] .activity-rings__track--emerald { stroke: rgba(74, 222, 128, 0.14); }
+[data-theme='dark'] .activity-rings__track--amber { stroke: rgba(251, 191, 36, 0.15); }
+
+.activity-rings__arc {
+  fill: none;
+  stroke-width: 16;
+  stroke-linecap: round;
+  will-change: stroke-dashoffset;
+}
+
+.activity-rings__tip {
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.activity-rings__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.activity-rings__center-val {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--apple-text-primary);
+}
+
+.activity-rings__center-label {
+  font-size: 10.5px;
+  font-weight: 560;
+  color: var(--apple-text-secondary);
+  margin-top: 1px;
+}
+
+.activity-rings__legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.activity-rings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--apple-bg-surface);
+  box-shadow: var(--apple-shadow-sm);
+  min-width: 0;
+}
+
+.activity-rings__row-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.activity-rings__swatch {
+  width: 6px;
+  height: 24px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.activity-rings__swatch--blue {
+  background: linear-gradient(180deg, in oklch, #38BDF8, #0071E3);
+}
+.activity-rings__swatch--emerald {
+  background: linear-gradient(180deg, in oklch, #34D399, #059669);
+}
+.activity-rings__swatch--amber {
+  background: linear-gradient(180deg, in oklch, #FCD34D, #EA580C);
+}
+
+.activity-rings__name {
+  font-size: 12.5px;
+  font-weight: 620;
+  color: var(--apple-text-primary);
+  white-space: nowrap;
+}
+
+.activity-rings__sub {
+  font-size: 11px;
+  color: var(--apple-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.activity-rings__pct {
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--apple-text-primary);
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .activity-rings {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 10px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. ReasoningCollapse (Patterns 2.5 + 9.2 · Seamless Thinking Trace Fold)
+   -------------------------------------------------------------------------- */
+.reasoning-collapse {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reasoning-collapse__panel {
+  border-radius: 12px;
+  padding: 6px;
+  background: var(--apple-bg-subtle);
+  box-shadow: var(--apple-shadow-sm);
+}
+
+.reasoning-collapse__header {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  transition: transform 150ms var(--phase7c-ease-spring), background-color 150ms ease;
+}
+
+.reasoning-collapse__header:active {
+  transform: scale(0.99);
+}
+
+.reasoning-collapse__header:focus-visible {
+  outline: 2px solid var(--apple-focus-ring);
+  outline-offset: 2px;
+}
+
+.reasoning-collapse__status-stack {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  display: flex;
+  align-items: center;
+}
+
+.reasoning-collapse__status-row {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 580;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 150ms ease;
+}
+
+.reasoning-collapse__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--apple-accent-text);
+}
+
+.reasoning-collapse__dot--breathing {
+  animation: phase7c-dot-breathe 1.4s ease-in-out infinite;
+}
+
+.reasoning-collapse__dot--done {
+  background: var(--apple-ok);
+}
+
+@keyframes phase7c-dot-breathe {
+  0%, 100% {
+    transform: scale(0.86);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.18);
+    opacity: 1;
+  }
+}
+
+.reasoning-collapse__shimmer {
+  background: linear-gradient(
+    105deg,
+    var(--apple-text-secondary) 20%,
+    var(--apple-text-primary) 48%,
+    var(--apple-text-secondary) 76%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: phase7c-text-shimmer 1.8s linear infinite;
+}
+
+@keyframes phase7c-text-shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.reasoning-collapse__timer {
+  color: var(--apple-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.reasoning-collapse__chevron {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--apple-text-secondary);
+  transition: transform var(--continuity-duration, 240ms) var(--phase7c-ease-spring);
+  will-change: transform;
+}
+
+.reasoning-collapse__header[aria-expanded='true'] .reasoning-collapse__chevron {
+  transform: rotate(180deg);
+}
+
+.reasoning-collapse__clip {
+  overflow: hidden;
+  will-change: height;
+}
+
+.reasoning-collapse__inner {
+  padding: 8px 6px 4px;
+  will-change: opacity, transform;
+}
+
+.reasoning-collapse__trace {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--apple-bg-surface) 78%, transparent);
+  color: var(--apple-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.reasoning-collapse__answer {
+  transition: opacity var(--continuity-duration, 240ms) var(--phase7c-ease-out), transform var(--continuity-duration, 240ms) var(--phase7c-ease-out);
+  will-change: opacity, transform;
+}
+
+.reasoning-collapse__answer.is-thinking {
+  opacity: 0.72;
+}
+
+/* Live Session Score Pill (Module 3) */
+.session-live-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--apple-radius-pill);
+  background: var(--apple-bg-subtle);
+  color: var(--apple-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.session-live-score__num {
+  color: var(--apple-text-primary);
+  font-weight: 700;
+}
+
+/* Reduced Motion Fallback (150ms fade) */
+@media (prefers-reduced-motion: reduce) {
+  .rolling-number__strip {
+    transition: none !important;
+  }
+  .reasoning-collapse__dot--breathing,
+  .reasoning-collapse__shimmer {
+    animation: none !important;
+  }
+  .reasoning-collapse__shimmer {
+    background: none;
+    color: var(--apple-text-primary);
+  }
+  .reasoning-collapse__header,
+  .reasoning-collapse__chevron,
+  .reasoning-collapse__answer {
+    transition-duration: 150ms !important;
+    transition-timing-function: ease-out !important;
+  }
+}

@@ -25,6 +25,7 @@ import {
 import { TYPE_NAME } from './data/catalog';
 import { useBankLibraryContext } from './utils/BankLibraryContext';
 import { TopNav } from './components/TopNav';
+import { StackedToast, type StackedToastItem } from './components/motion';
 import { useIsMobileViewport } from './components/Sidebar/useIsMobileViewport';
 import { useSpotlightShortcut } from './components/Search/useSpotlightShortcut';
 import { AnimatePresence, MotionConfig } from 'motion/react';
@@ -40,6 +41,7 @@ import {
   type ApiConfig,
 } from './services/apiConfig';
 import { Icon } from './components/Icons';
+import { SkeletonShimmer } from './components/motion';
 import { pageForRoute, useViewHistory } from './hooks/useViewHistory';
 import type { Route } from './router/useHashRoute';
 import { HubPage } from './pages/HubPage';
@@ -564,7 +566,7 @@ function AppShell() {
   useEffect(() => {
     if (!library.importModalOpen) setMaterialRequest(0);
   }, [library.importModalOpen]);
-  const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
+  const [toasts, setToasts] = useState<StackedToastItem[]>([]);
   const openSearch = useCallback(() => {
     setSidebarOpen(false);
     setSearchOpen(true);
@@ -588,7 +590,11 @@ function AppShell() {
   }, []);
 
   const sessionSeqRef = useRef(1);
-  const toastTimerRef = useRef<number | null>(null);
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
+  const toastPausedRef = useRef(false);
+  const toastSeqRef = useRef(0);
+  const toastsRef = useRef<StackedToastItem[]>([]);
+  toastsRef.current = toasts;
   const prevBankIdRef = useRef<string>(library.activeBankId);
   const migrationToastShownRef = useRef(false);
 
@@ -625,23 +631,64 @@ function AppShell() {
   }, [allChapterIds, library.activeBankId, openView, quizView]);
 
   useEffect(() => {
+    const timers = toastTimersRef.current;
     return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
+      for (const timer of timers.values()) {
+        window.clearTimeout(timer);
       }
+      timers.clear();
     };
   }, []);
 
-  const notify = useCallback((message: string, tone: ToastTone = 'info') => {
-    setToast({ message, tone });
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
+  const dismissToast = useCallback((id: string) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      toastTimersRef.current.delete(id);
     }
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, 3600);
+    setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  const clearAllToasts = useCallback(() => {
+    for (const timer of toastTimersRef.current.values()) {
+      window.clearTimeout(timer);
+    }
+    toastTimersRef.current.clear();
+    setToasts([]);
+  }, []);
+
+  const scheduleToastDismiss = useCallback((id: string) => {
+    const existing = toastTimersRef.current.get(id);
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+    }
+    if (toastPausedRef.current) return;
+    const timer = window.setTimeout(() => {
+      toastTimersRef.current.delete(id);
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 4500);
+    toastTimersRef.current.set(id, timer);
+  }, []);
+
+  const handleToastTimersPause = useCallback((paused: boolean) => {
+    toastPausedRef.current = paused;
+    if (paused) {
+      for (const timer of toastTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      toastTimersRef.current.clear();
+    } else {
+      for (const item of toastsRef.current) {
+        scheduleToastDismiss(item.id);
+      }
+    }
+  }, [scheduleToastDismiss]);
+
+  const notify = useCallback((message: string, tone: ToastTone = 'info') => {
+    const id = `toast-${++toastSeqRef.current}`;
+    setToasts((prev) => [{ id, message, tone }, ...prev].slice(0, 6));
+    scheduleToastDismiss(id);
+  }, [scheduleToastDismiss]);
 
   useEffect(() => {
     if (library.migratedFromV1 && !migrationToastShownRef.current) {
@@ -924,18 +971,19 @@ function AppShell() {
         </AnimatePresence>
       </Suspense>
 
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`toast-banner${toast.tone === 'success' ? ' toast-banner--success' : toast.tone === 'error' ? ' toast-banner--error' : ''}`}
-        >
-          <span>{toast.message}</span>
-        </div>
-      )}
+      <StackedToast
+        toasts={toasts}
+        onDismiss={dismissToast}
+        onClearAll={clearAllToasts}
+        onPauseTimers={handleToastTimersPause}
+      />
 
       <main className="app-main" aria-busy={!library.ready}>
-        {!library.ready && <p className="page-wrap" role="status">正在读取题库…</p>}
+        {!library.ready && (
+          <div className="page-wrap">
+            <SkeletonShimmer variant="question" label="正在读取题库…" />
+          </div>
+        )}
         {library.ready && route === 'hub' && (
           <HubPage
             viewModel={viewModel}
@@ -971,7 +1019,13 @@ function AppShell() {
         )}
 
         {library.ready && quizView?.type === 'session' && (
-          <Suspense fallback={<p className="page-wrap" role="status">正在准备练习…</p>}>
+          <Suspense
+            fallback={
+              <div className="page-wrap">
+                <SkeletonShimmer variant="question" label="正在准备练习…" />
+              </div>
+            }
+          >
             <QuizSession
               key={quizView.spec.id}
               spec={quizView.spec}

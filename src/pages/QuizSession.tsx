@@ -1,20 +1,26 @@
 import { motion, useReducedMotionConfig } from 'motion/react';
 import {
-  EASE_QUESTION_SWITCH,
   FluidExpand,
   FluidModal,
   FluidModalSurface,
+  PHASE7D_REDUCED_MS,
+  PHASE7D_SWITCH_MS,
+  PHASE7D_SWITCH_PX,
+  QuestionSheetDrawer,
+  RollingNumber,
+  SkeletonShimmer,
   SPRING_SNAPPY,
   SPRING_TACTILE,
   useModalFocus,
 } from '../components/motion';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ElasticTabCapsule } from '../components/motion/ElasticTabCapsule';
+import { switchTabPanel } from '../components/motion/tabPanelTransition';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ChapterMeta, MasteryLevel, Question, UserRecord, UserStore } from '../types/quiz';
 import {
   formatAnswerText,
   formatElapsed,
   getOptionLabel,
-  getOriginLabel,
   isObjectiveQuestion,
   sanitizeQuestionNote,
 } from '../core/questionUtils';
@@ -134,6 +140,14 @@ export function QuizSession({
   const finished = useRef(false);
   const reducedMotion = useReducedMotionConfig();
   const primaryTap = reducedMotion ? undefined : { scale: 0.97 };
+  const qStageRef = useRef<HTMLDivElement>(null);
+  const qSlideRef = useRef<HTMLElement>(null);
+  const navDirRef = useRef<1 | -1 | 0>(0);
+  const switchSeqRef = useRef(0);
+  const activeAnimsRef = useRef<Animation[]>([]);
+  const activeGhostRef = useRef<HTMLElement | null>(null);
+  const pendingGhostRef = useRef<HTMLElement | null>(null);
+  const pendingPrevHeightRef = useRef(0);
   const [sessionAnswers, setSessionAnswers] = useState<Record<string, UserRecord>>(() => {
     const base: Record<string, UserRecord> = { ...(spec.initialAnswers ?? {}) };
     if (isMockReview) {
@@ -378,15 +392,42 @@ export function QuizSession({
     [config, onFinish, queue, spec.id],
   );
 
+  const navigateToIndex = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.min(Math.max(0, targetIdx), Math.max(0, total - 1));
+      if (clamped === navigationIndex.current) return;
+      navDirRef.current = clamped > navigationIndex.current ? 1 : -1;
+
+      const stage = qStageRef.current;
+      const slide = qSlideRef.current;
+      if (stage && slide && typeof slide.animate === 'function') {
+        const clone = slide.cloneNode(true) as HTMLElement;
+        clone.removeAttribute('id');
+        clone.removeAttribute('data-testid');
+        clone.querySelectorAll('[id], [data-testid]').forEach((el) => {
+          el.removeAttribute('id');
+          el.removeAttribute('data-testid');
+        });
+        clone.classList.add('q-stage__ghost');
+        clone.setAttribute('aria-hidden', 'true');
+        clone.setAttribute('inert', '');
+        pendingGhostRef.current = clone;
+        pendingPrevHeightRef.current = stage.getBoundingClientRect().height;
+      }
+
+      navigationIndex.current = clamped;
+      setCurrentIndex(clamped);
+    },
+    [total],
+  );
+
   const handlePrev = useCallback(() => {
-    navigationIndex.current = Math.max(0, navigationIndex.current - 1);
-    setCurrentIndex(navigationIndex.current);
-  }, []);
+    navigateToIndex(navigationIndex.current - 1);
+  }, [navigateToIndex]);
 
   const handleNext = useCallback(() => {
     if (navigationIndex.current < total - 1) {
-      navigationIndex.current += 1;
-      setCurrentIndex(navigationIndex.current);
+      navigateToIndex(navigationIndex.current + 1);
     } else if (isMockExam) {
       requestFinishMockExam();
     } else if (
@@ -421,6 +462,99 @@ export function QuizSession({
     },
     [actions, q],
   );
+
+  useLayoutEffect(() => {
+    const seq = ++switchSeqRef.current;
+    activeAnimsRef.current.forEach((anim) => {
+      try {
+        anim.cancel();
+      } catch {
+        // Ignore cancelled Web Animations
+      }
+    });
+    activeAnimsRef.current = [];
+    if (activeGhostRef.current?.parentNode) {
+      activeGhostRef.current.parentNode.removeChild(activeGhostRef.current);
+    }
+    activeGhostRef.current = null;
+
+    const stage = qStageRef.current;
+    const slide = qSlideRef.current;
+    const ghost = pendingGhostRef.current;
+    const prevHeight = pendingPrevHeightRef.current;
+    pendingGhostRef.current = null;
+    pendingPrevHeightRef.current = 0;
+
+    if (!stage || !slide || !ghost || typeof slide.animate !== 'function') {
+      if (stage) stage.style.height = '';
+      return;
+    }
+
+    stage.appendChild(ghost);
+    activeGhostRef.current = ghost;
+
+    const nextHeight = slide.getBoundingClientRect().height;
+    if (prevHeight > 0 && Math.abs(nextHeight - prevHeight) > 1) {
+      stage.style.height = `${prevHeight}px`;
+      void stage.offsetHeight;
+      stage.style.height = `${nextHeight}px`;
+    }
+
+    const dir = navDirRef.current || 1;
+    const dur = reducedMotion ? PHASE7D_REDUCED_MS : PHASE7D_SWITCH_MS;
+    const dist = reducedMotion ? 0 : PHASE7D_SWITCH_PX;
+    const easing = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
+    const outAnim = ghost.animate(
+      [
+        { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+        { transform: `translate3d(${-dir * dist * 0.45}px, 0, 0)`, opacity: 0, offset: 0.35 },
+        { transform: `translate3d(${-dir * dist}px, 0, 0)`, opacity: 0 },
+      ],
+      { duration: dur, easing, fill: 'forwards' },
+    );
+
+    const inAnim = slide.animate(
+      [
+        { transform: `translate3d(${dir * dist}px, 0, 0)`, opacity: 0 },
+        { transform: `translate3d(${dir * dist * 0.55}px, 0, 0)`, opacity: 0, offset: 0.22 },
+        { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+      ],
+      { duration: dur, easing, fill: 'forwards' },
+    );
+
+    activeAnimsRef.current = [outAnim, inAnim];
+
+    const cleanup = () => {
+      if (seq !== switchSeqRef.current) return;
+      if (activeGhostRef.current?.parentNode) {
+        activeGhostRef.current.parentNode.removeChild(activeGhostRef.current);
+      }
+      activeGhostRef.current = null;
+      activeAnimsRef.current = [];
+      stage.style.height = '';
+    };
+
+    inAnim.onfinish = cleanup;
+    inAnim.oncancel = cleanup;
+  }, [q?.id, reducedMotion]);
+
+  useEffect(() => {
+    return () => {
+      activeAnimsRef.current.forEach((anim) => {
+        try {
+          anim.cancel();
+        } catch {
+          // Ignore
+        }
+      });
+      activeAnimsRef.current = [];
+      if (activeGhostRef.current?.parentNode) {
+        activeGhostRef.current.parentNode.removeChild(activeGhostRef.current);
+      }
+      activeGhostRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     activeShortQuestionIdRef.current = q?.id ?? '';
@@ -812,6 +946,17 @@ export function QuizSession({
     return Object.keys(sessionAnswers).length;
   }, [isMockExam, mockChoices, multiDrafts, queue, sessionAnswers, shortDrafts]);
 
+  const liveSessionStats = useMemo(() => {
+    const records = Object.values(sessionAnswers);
+    const answered = records.length;
+    let correct = 0;
+    for (const rec of records) {
+      if (rec.ok === 1) correct += 1;
+    }
+    const accuracyPct = answered > 0 ? Math.round((correct / answered) * 100) : 0;
+    return { answered, correct, accuracyPct };
+  }, [sessionAnswers]);
+
   const sheetItems = useMemo(() => {
     return queue.map((item, idx) => {
       const flagged = isMockExam && flaggedMap[item.id] === true;
@@ -885,9 +1030,6 @@ export function QuizSession({
     );
   }
 
-  const chapterTagText = chMeta ? `第 ${q.chapter} 章 · ${chMeta.short}` : `第 ${q.chapter} 章`;
-  const originLabel = getOriginLabel(q.source?.origin ?? 'comprehensive_bank');
-  const sourceTagText = `${originLabel}${q.source?.ref ? ` · ${q.source.ref}` : ''}`;
   const progressPct = total > 0 ? Math.round(((safeIndex + 1) / total) * 100) : 100;
   const baseExplainText = (q.explain ?? '').trim() || (q.explanation ?? '').trim();
   const cleanSourceNote = sanitizeQuestionNote(q.source?.note);
@@ -910,14 +1052,16 @@ export function QuizSession({
   const correctMultiSet =
     q.type === 'multi' && Array.isArray(q.answer) ? new Set<number>(q.answer) : new Set<number>();
 
+  const showLiveScore = !isMockExam && !isRecite && liveSessionStats.answered > 0;
+
   return (
     <div className={`page-wrap page-wrap--session${!isMockExam && tutor.drawerOpen ? ' has-drawer' : ''}`}>
       <div className="session-topbar">
-        <div className="session-topbar__row">
+        <div className="session-topbar__row session-topbar__row--primary">
           <button
             type="button"
             data-testid="quiz-exit"
-            className="btn btn--ghost btn--sm"
+            className="btn btn--ghost btn--sm soft-control-pill"
             onClick={onExit}
           >
             <Icon name="arrowLeft" size={15} />
@@ -932,38 +1076,69 @@ export function QuizSession({
               {isRecite && config.mode !== 'recite' ? `${config.title} · 背题` : config.title}
             </span>
             <span data-testid="quiz-progress-text" className="session-progress-text">
-              {safeIndex + 1} / {total}
+              <RollingNumber value={`${safeIndex + 1} / ${total}`} durationMs={900} staggerMs={40} />
             </span>
           </div>
+        </div>
 
-          <div className="session-topbar__right">
+        <div className="session-topbar__row session-topbar__row--controls">
+          <div className="session-topbar__controls-left">
             {!isMockExam && (
-              <div
-                className="recite-mode-toggle"
-                role="group"
-                aria-label="作答与背题切换"
-                data-testid="recite-mode-toggle"
-              >
-                <button
-                  type="button"
-                  data-testid="mode-toggle-practice"
-                  aria-pressed={!isRecite}
-                  className={`recite-mode-toggle__btn${!isRecite ? ' is-active' : ''}`}
-                  onClick={() => setReciteMode(false)}
+              <>
+                <span
+                  data-testid={showLiveScore ? 'session-live-score' : undefined}
+                  aria-hidden={showLiveScore ? undefined : 'true'}
+                  className={`session-live-score${showLiveScore ? '' : ' is-placeholder'}`}
+                  aria-label={showLiveScore ? '实时得分与正确率' : undefined}
                 >
-                  做题
-                </button>
-                <button
-                  type="button"
-                  data-testid="mode-toggle-recite"
-                  aria-pressed={isRecite}
-                  className={`recite-mode-toggle__btn${isRecite ? ' is-active' : ''}`}
-                  onClick={() => setReciteMode(true)}
+                  <span>得分</span>
+                  <RollingNumber
+                    className="session-live-score__num"
+                    value={liveSessionStats.correct * 4}
+                    durationMs={900}
+                    staggerMs={40}
+                  />
+                  <span aria-hidden="true">·</span>
+                  <RollingNumber
+                    className="session-live-score__num"
+                    value={liveSessionStats.accuracyPct}
+                    suffix="%"
+                    durationMs={900}
+                    staggerMs={40}
+                  />
+                </span>
+
+                <div
+                  className="recite-mode-toggle elastic-tabs"
+                  role="group"
+                  aria-label="作答与背题切换"
+                  data-testid="recite-mode-toggle"
                 >
-                  背题
-                </button>
-              </div>
+                  <ElasticTabCapsule selected={isRecite} selector="[aria-pressed='true']" />
+                  <button
+                    type="button"
+                    data-testid="mode-toggle-practice"
+                    aria-pressed={!isRecite}
+                    className={`recite-mode-toggle__btn${!isRecite ? ' is-active' : ''}`}
+                    onClick={() => switchTabPanel('practice', isRecite ? -1 : 0, () => setReciteMode(false))}
+                  >
+                    做题
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="mode-toggle-recite"
+                    aria-pressed={isRecite}
+                    className={`recite-mode-toggle__btn${isRecite ? ' is-active' : ''}`}
+                    onClick={() => switchTabPanel('practice', isRecite ? 0 : 1, () => setReciteMode(true))}
+                  >
+                    背题
+                  </button>
+                </div>
+              </>
             )}
+          </div>
+
+          <div className="session-topbar__controls-right">
             {isMockExam ? (
               <span
                 className={`session-timer session-timer--countdown${
@@ -977,23 +1152,33 @@ export function QuizSession({
                 aria-label="剩余时间"
               >
                 <Icon name="clock" size={14} />
-                <span data-testid="quiz-timer">{formatCountdown(remainingMockMs)}</span>
+                <RollingNumber
+                  data-testid="quiz-timer"
+                  value={formatCountdown(remainingMockMs)}
+                  durationMs={900}
+                  staggerMs={40}
+                />
               </span>
             ) : (
               <span className="session-timer" aria-label="已用时">
                 <Icon name="clock" size={14} />
-                <span data-testid="quiz-timer">{formatElapsed(elapsedMs)}</span>
+                <RollingNumber
+                  data-testid="quiz-timer"
+                  value={formatElapsed(elapsedMs)}
+                  durationMs={900}
+                  staggerMs={40}
+                />
               </span>
             )}
             <button
               type="button"
               data-testid="btn-toggle-sheet"
-              className={`btn btn--ghost btn--sm${sheetOpen ? ' is-active' : ''}`}
+              className={`btn btn--ghost btn--sm soft-control-pill${sheetOpen ? ' is-active' : ''}`}
               aria-expanded={sheetOpen}
               onClick={() => setSheetOpen((prev) => !prev)}
             >
               <Icon name="grid" size={14} />
-              答题卡 ({answeredCount}/{total})
+              答题卡 (<RollingNumber value={`${answeredCount}/${total}`} durationMs={900} staggerMs={40} />)
             </button>
           </div>
         </div>
@@ -1013,21 +1198,18 @@ export function QuizSession({
 
       <div className={`workspace-layout${!isMockExam && tutor.drawerOpen ? ' has-drawer' : ''}`}>
         <div className="workspace-main">
-          <motion.article key={q.id} className="question-card"
-            initial={reducedMotion ? false : { opacity: 0.65, y: 4 }}
-            animate={{ opacity: 1, y: 0 }} transition={EASE_QUESTION_SWITCH}
+          <div
+            ref={qStageRef}
+            className="q-stage"
+            data-testid="question-stage"
+            data-switch-dir={navDirRef.current}
           >
+            <article ref={qSlideRef} key={q.id} className="question-card q-stage__slide">
             <div className="question-card__head">
               <div className="question-card__tags">
                 <span className="pill pill--index">第 {safeIndex + 1} 题</span>
-                <span data-testid="q-chapter-tag" className="pill pill--neutral">
-                  {chapterTagText}
-                </span>
                 <span data-testid="q-type-tag" className={`pill pill--type pill--type-${q.type}`}>
                   {TYPE_NAME[q.type]}
-                </span>
-                <span data-testid="q-source-tag" className="pill pill--subtle">
-                  {sourceTagText}
                 </span>
                 {q.aiInferredAnswer === true && (
                   <span data-testid="q-ai-inferred-badge" className="pill pill--warn">
@@ -1041,7 +1223,7 @@ export function QuizSession({
                   <button
                     type="button"
                     data-testid="btn-flag-uncertain"
-                    className={`btn-flag${isFlagged ? ' is-flagged' : ''}`}
+                    className={`btn-flag soft-control-pill${isFlagged ? ' is-flagged' : ''}`}
                     aria-pressed={isFlagged ? 'true' : 'false'}
                     onClick={handleToggleFlag}
                   >
@@ -1090,9 +1272,9 @@ export function QuizSession({
                       disabled={!isMockExam && (isGraded || isRecite)}
                       className={`option-btn${stateCls}`}
                       initial={false}
-                      whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.985 }}
-                      animate={{ x: !reducedMotion && isUserWrong ? [0, -5, 5, -3, 3, 0] : 0 }}
-                      transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
+                      whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.98 }}
+                      animate={{ x: !reducedMotion && isUserWrong ? [0, -5, 5, -3.5, 2.5, 0] : 0 }}
+                      transition={{ ...SPRING_TACTILE, x: { duration: 0.32 } }}
                       onClick={() => handleChoicePick(idx)}
                     >
                       <span className="option-btn__badge" aria-hidden="true">
@@ -1103,11 +1285,17 @@ export function QuizSession({
                       </span>
                       {!isMockExam && (isGraded || isRecite) && (isCorrectOption || isUserWrong) && (
                         <motion.span className="option-btn__mark" aria-hidden="true" initial={reducedMotion ? false : { scale: 0.6 }} animate={{ scale: 1 }} transition={SPRING_SNAPPY}>
-                          <Icon
-                            name={isCorrectOption ? 'check' : 'x'}
-                            size={16}
-                            strokeWidth={2.4}
-                          />
+                          {isCorrectOption ? (
+                            <svg className="phase7d-check-svg" width="16" height="16" viewBox="0 0 18 18" fill="none">
+                              <path className="phase7d-check-path" d="M4.5 9.5L7.6 12.6L13.8 5.8" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          ) : (
+                            <Icon
+                              name="x"
+                              size={16}
+                              strokeWidth={2.4}
+                            />
+                          )}
                         </motion.span>
                       )}
                     </motion.button>
@@ -1150,9 +1338,9 @@ export function QuizSession({
                         disabled={!isMockExam && (isGraded || isRecite)}
                         className={`option-btn option-btn--multi${stateCls}`}
                         initial={false}
-                        whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.985 }}
-                        animate={{ x: !reducedMotion && stateCls === ' is-wrong' ? [0, -5, 5, -3, 3, 0] : 0 }}
-                        transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
+                        whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.98 }}
+                        animate={{ x: !reducedMotion && stateCls === ' is-wrong' ? [0, -5, 5, -3.5, 2.5, 0] : 0 }}
+                        transition={{ ...SPRING_TACTILE, x: { duration: 0.32 } }}
                         onClick={() => handleMultiToggle(idx)}
                       >
                         <span className="option-btn__badge" aria-hidden="true">
@@ -1225,9 +1413,9 @@ export function QuizSession({
                       disabled={!isMockExam && (isGraded || isRecite)}
                       className={`tf-btn${stateCls}`}
                       initial={false}
-                      whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.985 }}
-                      animate={{ x: !reducedMotion && isWrongVal ? [0, -5, 5, -3, 3, 0] : 0 }}
-                      transition={{ ...SPRING_TACTILE, x: { duration: 0.24 } }}
+                      whileTap={(!isMockExam && (isGraded || isRecite)) || reducedMotion ? undefined : { scale: 0.98 }}
+                      animate={{ x: !reducedMotion && isWrongVal ? [0, -5, 5, -3.5, 2.5, 0] : 0 }}
+                      transition={{ ...SPRING_TACTILE, x: { duration: 0.32 } }}
                       onClick={() => handleTfPick(val)}
                     >
                       <motion.span className="tf-btn__icon" aria-hidden="true" initial={false}
@@ -1314,6 +1502,10 @@ export function QuizSession({
                         {shortAiLoading ? 'AI 批改中...' : '提交 AI 批改'}
                       </motion.button>
                     </div>
+
+                    {shortAiLoading && (
+                      <SkeletonShimmer variant="ai-explain" label="AI 正在逐点批改并生成点评…" />
+                    )}
 
                     {shortAiError?.kind === 'missing-key' && (
                       <div
@@ -1416,7 +1608,8 @@ export function QuizSession({
                 )}
               </div>
             )}
-          </motion.article>
+            </article>
+          </div>
 
           <div data-testid="workspace-mobile-bar" className="session-nav-bar workspace-mobile-bar">
             <button
@@ -1527,7 +1720,7 @@ export function QuizSession({
                       <button
                         type="button"
                         data-testid="btn-edit-question"
-                        className="btn-edit-question"
+                        className="btn-edit-question soft-control-pill"
                         onClick={() => setEditModalOpen(true)}
                       >
                         <Icon name="pen" size={13} />
@@ -1569,7 +1762,12 @@ export function QuizSession({
                               : 'ai-grade-score--bad'
                         }`}
                       >
-                        {shortAiResults[q.id]!.score} / 100
+                        <RollingNumber
+                          value={shortAiResults[q.id]!.score}
+                          suffix=" / 100"
+                          durationMs={900}
+                          staggerMs={40}
+                        />
                       </span>
                       <span className="short-ai-result__level-badge">
                         建议掌握度：
@@ -1645,7 +1843,7 @@ export function QuizSession({
                       <button
                         type="button"
                         data-testid="btn-edit-question"
-                        className="btn-edit-question"
+                        className="btn-edit-question soft-control-pill"
                         onClick={() => setEditModalOpen(true)}
                       >
                         <Icon name="pen" size={13} />
@@ -1714,32 +1912,26 @@ export function QuizSession({
           </section>
           )}
 
-          {sheetOpen && (
-            <section
-              data-testid="answer-sheet"
-              role="region"
-              aria-label="答题卡"
-              className="answer-sheet-card"
-            >
-              <div className="answer-sheet-card__head">
-                <h3 className="answer-sheet-card__title">答题卡速跳</h3>
-                <div className="answer-sheet-legend">
-                  {isMockExam ? (
-                    <>
-                      <span className="legend-item legend-item--answered">已作答</span>
-                      <span className="legend-item legend-item--flagged">存疑</span>
-                      <span className="legend-item legend-item--none">未作答</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="legend-item legend-item--ok">已掌握/正确</span>
-                      <span className="legend-item legend-item--bad">需巩固/答错</span>
-                      <span className="legend-item legend-item--none">未作答</span>
-                    </>
-                  )}
-                </div>
-              </div>
-
+          <QuestionSheetDrawer
+            open={sheetOpen}
+            onClose={() => setSheetOpen(false)}
+            title="答题卡速跳"
+            legend={
+              isMockExam ? (
+                <>
+                  <span className="legend-item legend-item--answered">已作答</span>
+                  <span className="legend-item legend-item--flagged">存疑</span>
+                  <span className="legend-item legend-item--none">未作答</span>
+                </>
+              ) : (
+                <>
+                  <span className="legend-item legend-item--ok">已掌握/正确</span>
+                  <span className="legend-item legend-item--bad">需巩固/答错</span>
+                  <span className="legend-item legend-item--none">未作答</span>
+                </>
+              )
+            }
+            filterBar={
               <div className="sheet-filter-bar" role="group" aria-label="答题卡筛选">
                 {(isMockExam
                   ? ([
@@ -1767,69 +1959,74 @@ export function QuizSession({
                   </button>
                 ))}
               </div>
-
-              {filteredSheetItems.length === 0 ? (
-                <div className="sheet-empty-hint">当前筛选条件下暂无题目</div>
-              ) : (
-                <div className="answer-sheet-grid">
-                  {filteredSheetItems.map(({ item, idx, status, starred, flagged }) => {
-                    const isCurrent = idx === safeIndex;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        data-testid={`sheet-item-${idx}`}
-                        data-status={status}
-                        data-fav={starred ? 'true' : 'false'}
-                        data-flagged={flagged ? 'true' : 'false'}
-                        aria-current={isCurrent ? 'step' : undefined}
-                        className={`sheet-btn sheet-btn--${status}${starred ? ' is-fav' : ''}${flagged ? ' is-flagged' : ''}${isCurrent ? ' is-current' : ''}`}
-                        onClick={() => { navigationIndex.current = idx; setCurrentIndex(idx); }}
-                      >
-                        {idx + 1}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              <div className="answer-sheet-card__foot">
-                <span className="answer-sheet-card__summary">
-                  已作答 {answeredCount} / {total} 题
-                  {isMockExam && sheetCounts.flagged > 0 ? ` · 存疑 ${sheetCounts.flagged} 题` : ''}
-                </span>
-                <button
-                  type="button"
-                  data-testid="btn-finish"
-                  className="btn btn--ghost btn--sm"
-                  onClick={() => {
-                    if (isMockExam) {
-                      requestFinishMockExam();
-                    } else if (
-                      isMockReview ||
-                      (isRecite &&
+            }
+            summaryText={
+              <>
+                已作答 {answeredCount} / {total} 题
+                {isMockExam && sheetCounts.flagged > 0 ? ` · 存疑 ${sheetCounts.flagged} 题` : ''}
+              </>
+            }
+            footerAction={
+              <button
+                type="button"
+                data-testid="btn-finish"
+                className="btn btn--ghost btn--sm"
+                onClick={() => {
+                  setSheetOpen(false);
+                  if (isMockExam) {
+                    requestFinishMockExam();
+                  } else if (
+                    isMockReview ||
+                    (isRecite &&
+                      Object.keys(sessionAnswers).length === 0 &&
+                      Object.keys(sessionMastery).length === 0)
+                  ) {
+                    onExit();
+                  } else {
+                    finishSession(sessionAnswers, sessionMastery);
+                  }
+                }}
+              >
+                {isMockExam
+                  ? '交卷 · 生成诊断报告'
+                  : isMockReview
+                    ? '完成复盘'
+                    : isRecite &&
                         Object.keys(sessionAnswers).length === 0 &&
-                        Object.keys(sessionMastery).length === 0)
-                    ) {
-                      onExit();
-                    } else {
-                      finishSession(sessionAnswers, sessionMastery);
-                    }
-                  }}
-                >
-                  {isMockExam
-                    ? '交卷 · 生成诊断报告'
-                    : isMockReview
-                      ? '完成复盘'
-                      : isRecite &&
-                          Object.keys(sessionAnswers).length === 0 &&
-                          Object.keys(sessionMastery).length === 0
-                        ? '结束背题'
-                        : '提前交卷 · 查看成绩'}
-                </button>
+                        Object.keys(sessionMastery).length === 0
+                      ? '结束背题'
+                      : '提前交卷 · 查看成绩'}
+              </button>
+            }
+          >
+            {filteredSheetItems.length === 0 ? (
+              <div className="sheet-empty-hint">当前筛选条件下暂无题目</div>
+            ) : (
+              <div className="answer-sheet-grid">
+                {filteredSheetItems.map(({ item, idx, status, starred, flagged }) => {
+                  const isCurrent = idx === safeIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`sheet-item-${idx}`}
+                      data-status={status}
+                      data-fav={starred ? 'true' : 'false'}
+                      data-flagged={flagged ? 'true' : 'false'}
+                      aria-current={isCurrent ? 'step' : undefined}
+                      className={`sheet-btn sheet-btn--${status}${starred ? ' is-fav' : ''}${flagged ? ' is-flagged' : ''}${isCurrent ? ' is-current' : ''}`}
+                      onClick={() => {
+                        setSheetOpen(false);
+                        navigateToIndex(idx);
+                      }}
+                    >
+                      {idx + 1}
+                    </button>
+                  );
+                })}
               </div>
-            </section>
-          )}
+            )}
+          </QuestionSheetDrawer>
         </div>
 
         {!isMockExam && <AiExplainDrawer tutor={tutor} />}

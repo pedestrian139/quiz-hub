@@ -403,6 +403,8 @@ a:focus-visible,
   box-shadow: 0 0 0 3px var(--apple-focus-ring);
 }
 
+html { font-variant-numeric: tabular-nums; }
+
 .hero-card,
 .hub-card,
 .mode-card:not(.is-empty),
@@ -411,7 +413,8 @@ a:focus-visible,
 .answer-sheet-card,
 .workspace-mobile-bar {
   background: var(--apple-bg-surface);
-  border-color: var(--apple-border-subtle);
+  border-color: transparent;
+  box-shadow: var(--apple-shadow-sm);
 }
 
 /* Bank Switcher Bar (Hub & QuizHome) */
@@ -440,6 +443,57 @@ a:focus-visible,
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+/* Compact Hub Hero Card */
+.hero-card--hub {
+  border-radius: 24px;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: visible;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-card--hub .hero-title {
+  margin: 0;
+}
+
+.hero-card--hub .bank-switcher-bar {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hero-card--hub .bank-switcher-bar__actions .btn {
+  min-height: 40px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--apple-accent-solid);
+  color: var(--on-solid);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 16px -6px color-mix(in srgb, var(--apple-accent-solid) 65%, transparent);
+}
+
+.hero-card--hub .bank-switcher-bar__actions .btn:hover {
+  background: var(--apple-accent-solid-hover);
+}
+
+.hero-card--hub .badge-row {
+  margin-top: 0;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 520px) {
+  .hero-card--hub {
+    padding: 16px;
+    gap: 12px;
+  }
 }
 
 /* Quiz Session Workspace */
@@ -1539,8 +1593,9 @@ textarea::placeholder {
   gap: 2px;
   padding: 2px;
   border-radius: var(--apple-radius-pill);
-  border: 1px solid var(--apple-border-default);
+  border: 0;
   background: var(--apple-bg-subtle);
+  box-shadow: var(--apple-shadow-sm);
 }
 
 .recite-mode-toggle__btn {
@@ -1553,19 +1608,11 @@ textarea::placeholder {
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
 .recite-mode-toggle__btn.is-active {
-  background: var(--apple-accent-solid);
-  border-color: var(--apple-accent-solid);
-  color: var(--on-solid);
-}
-
-[data-theme='dark'] .recite-mode-toggle__btn.is-active {
-  background: var(--bmw-pill-tint);
-  border-color: var(--bmw-pill-border);
-  color: var(--apple-accent-text);
+  color: var(--apple-text-primary);
+  font-weight: 700;
 }
 
 .quiz-feedback.is-recite {
@@ -1613,4 +1660,79 @@ textarea::placeholder {
   border-color: var(--apple-accent);
   color: var(--apple-text-primary);
   background: var(--apple-bg-hover);
+}
+
+.page-wrap--session :is(.btn, .btn-flag, .btn-edit-question).liquid-glass-pill {
+  border: 0;
+  border-radius: var(--apple-radius-pill);
+  background: var(--liquid-pill-fill);
+  color: var(--liquid-pill-ink);
+  transition-property: scale;
+  transition-duration: var(--continuity-duration);
+  transition-timing-function: cubic-bezier(.2, 1.5, .45, 1);
+}
+.page-wrap--session :is(.btn, .btn-flag, .btn-edit-question).liquid-glass-pill:hover {
+  background: var(--liquid-pill-hover);
+}
+.page-wrap--session .btn-flag.is-flagged.liquid-glass-pill {
+  background: var(--apple-warn-soft);
+  color: var(--apple-warn-solid);
+}
+.session-topbar__row--primary {
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.session-topbar__row--controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.session-topbar__controls-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.session-topbar__controls-right {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.session-live-score {
+  transition: opacity 180ms ease;
+}
+
+.session-live-score.is-placeholder {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (max-width: 640px) {
+  .session-topbar__row--controls {
+    gap: 8px;
+  }
+  .session-live-score.is-placeholder {
+    display: none;
+  }
+}
+
+.question-card__tags .pill--index {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-wrap--session :is(.btn, .btn-flag, .btn-edit-question).liquid-glass-pill { transition: opacity 150ms ease-out; }
 }

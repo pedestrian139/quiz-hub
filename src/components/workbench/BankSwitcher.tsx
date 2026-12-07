@@ -14,5 +14,5 @@ export function BankSwitcher({ id, banks, value, onChange }: {
     return unique.map((bank) => ({ value: bank.id, label: formatBankSwitcherLabel(bank, unique) }));
   }, [banks, value]);
 
-  return <FluidSelect id={id} testId="bank-switcher" label="当前题库" value={options.some((option) => option.value === value) ? value : options[0]?.value ?? ''} options={options} onChange={onChange} />;
+  return <FluidSelect bankPicker id={id} testId="bank-switcher" label="当前题库" value={options.some((option) => option.value === value) ? value : options[0]?.value ?? ''} options={options} onChange={onChange} />;
 }

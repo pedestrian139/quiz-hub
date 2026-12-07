@@ -58,7 +58,7 @@
   --study-accent-text: #60a5fa;
   --study-link-color: #60a5fa;
   --study-link-hover: #93c5fd;
-  --study-h2-bar: linear-gradient(180deg, #0088e8 0%, #1c69d4 52%, #e22718 100%);
+  --study-h2-bar: linear-gradient(180deg in oklch, #0088e8 0%, var(--bmw-blue) 52%, var(--bmw-m-red) 100%);
   --study-h3-text: #f5f5f7;
   --study-h3-accent: #38bdf8;
   --study-marker-color: #38bdf8;
@@ -253,7 +253,7 @@
   inset: 0 12% auto;
   height: 2.5px;
   border-radius: var(--apple-radius-pill);
-  background: linear-gradient(90deg, #0088e8 0%, #1c69d4 52%, #e22718 100%);
+  background: linear-gradient(90deg in oklch, #0088e8 0%, var(--bmw-blue) 52%, var(--bmw-m-red) 100%);
   z-index: 3;
   pointer-events: none;
 }
@@ -350,12 +350,19 @@
   min-width: 0;
   min-height: 38px;
   padding: 0;
-  outline: none;
-  border: 0;
-  background: none;
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  -webkit-appearance: none;
+  appearance: none;
   color: var(--apple-text-primary);
   font: inherit;
   font-size: 14px;
+}
+
+.study-reader__search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
 }
 
 .study-reader__search input::placeholder {
@@ -363,9 +370,12 @@
   opacity: 1;
 }
 
+.study-reader__search input:focus,
 .study-reader__search input:focus-visible {
-  box-shadow: none;
-  outline: none;
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
 
 .study-reader__layout {

@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { FluidSegment, FluidSegmented, SPRING_SMOOTH } from '../motion';
+import { FluidSegment, FluidSegmented, MorphButton, SPRING_SMOOTH } from '../motion';
 import {
   useEffect,
   useMemo,
@@ -261,6 +261,8 @@ export function ImportWorkbench({
   const [formulaPreviewIds, setFormulaPreviewIds] = useState<Record<string, boolean>>({});
   const [visibleCount, setVisibleCount] = useState(PAGE_STEP);
   const [committing, setCommitting] = useState(false);
+  const [commitSuccess, setCommitSuccess] = useState(false);
+  const commitSuccessTimerRef = useRef<number | null>(null);
   const [pendingDuplicate, setPendingDuplicate] = useState<PendingDuplicatePrompt | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [reviewSnapshot, setReviewSnapshot] = useState<ReviewSnapshot | null>(null);
@@ -1048,11 +1050,20 @@ export function ImportWorkbench({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (commitSuccessTimerRef.current !== null) {
+        window.clearTimeout(commitSuccessTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleCommit = async () => {
     if (summary.validIncluded === 0 || summary.errorIncluded > 0 || committing || washing) {
       return;
     }
     setCommitting(true);
+    setCommitSuccess(false);
     try {
       if (effectiveTargetBankMode === 'existing' && effectiveTargetBank && onCommit) {
         await onCommit({
@@ -1082,6 +1093,11 @@ export function ImportWorkbench({
         await commitNewBank(finalized);
       }
 
+      setCommitSuccess(true);
+      commitSuccessTimerRef.current = window.setTimeout(() => {
+        setCommitSuccess(false);
+        commitSuccessTimerRef.current = null;
+      }, 1500);
       resetAfterCommit();
     } catch (err) {
       notify(
@@ -1104,6 +1120,11 @@ export function ImportWorkbench({
     setCommitting(true);
     try {
       await onUseExistingBank(pendingDuplicate.match.existingBank.id);
+      setCommitSuccess(true);
+      commitSuccessTimerRef.current = window.setTimeout(() => {
+        setCommitSuccess(false);
+        commitSuccessTimerRef.current = null;
+      }, 1500);
       resetAfterCommit();
     } catch (err) {
       notify(
@@ -1130,6 +1151,11 @@ export function ImportWorkbench({
         pendingDuplicate.match.existingBank.id,
         pendingDuplicate.finalized,
       );
+      setCommitSuccess(true);
+      commitSuccessTimerRef.current = window.setTimeout(() => {
+        setCommitSuccess(false);
+        commitSuccessTimerRef.current = null;
+      }, 1500);
       resetAfterCommit();
     } catch (err) {
       notify(
@@ -1158,6 +1184,11 @@ export function ImportWorkbench({
         drafts: typeFilteredDrafts,
         sourceFormat: parseResult?.format,
       });
+      setCommitSuccess(true);
+      commitSuccessTimerRef.current = window.setTimeout(() => {
+        setCommitSuccess(false);
+        commitSuccessTimerRef.current = null;
+      }, 1500);
       resetAfterCommit();
     } catch (err) {
       notify(
@@ -1178,6 +1209,11 @@ export function ImportWorkbench({
         name: pendingDuplicate.suggestedUniqueName,
       };
       await commitNewBank(renamedInput);
+      setCommitSuccess(true);
+      commitSuccessTimerRef.current = window.setTimeout(() => {
+        setCommitSuccess(false);
+        commitSuccessTimerRef.current = null;
+      }, 1500);
       resetAfterCommit();
     } catch (err) {
       notify(
@@ -1268,10 +1304,15 @@ export function ImportWorkbench({
             <button
               type="button"
               data-testid="import-reselect-btn"
-              className="qi-btn qi-btn--sm qi-back-btn"
+              className="qi-btn qi-btn--sm qi-back-btn soft-control-pill"
               disabled={parsing || washing}
               onClick={() => {
-                resetAfterCommit();
+                setCommitSuccess(true);
+      commitSuccessTimerRef.current = window.setTimeout(() => {
+        setCommitSuccess(false);
+        commitSuccessTimerRef.current = null;
+      }, 1500);
+      resetAfterCommit();
                 onReselect();
               }}
             >
@@ -1729,10 +1770,15 @@ export function ImportWorkbench({
                 <button
                   type="button"
                   data-testid="import-reselect-btn"
-                  className="qi-btn qi-btn--sm qi-back-btn"
+                  className="qi-btn qi-btn--sm qi-back-btn soft-control-pill"
                   disabled={washing}
                   onClick={() => {
-                    resetAfterCommit();
+                    setCommitSuccess(true);
+      commitSuccessTimerRef.current = window.setTimeout(() => {
+        setCommitSuccess(false);
+        commitSuccessTimerRef.current = null;
+      }, 1500);
+      resetAfterCommit();
                     onReselect();
                   }}
                 >
@@ -2477,10 +2523,17 @@ export function ImportWorkbench({
                         : `准备就绪：将导入 ${summary.validIncluded} 道有效题目并同步至题库。`
                     : '当前没有可入库的有效题目。'}
               </span>
-              <button
+              <MorphButton
                 type="button"
                 data-testid="btn-confirm-import-sticky"
-                className="qi-btn qi-btn--primary"
+                state={committing ? 'loading' : commitSuccess ? 'success' : 'idle'}
+                idleLabel={
+                  effectiveTargetBankMode === 'existing'
+                    ? `确认追加到题库（共 ${summary.validIncluded} 题）`
+                    : `确认导入题库（共 ${summary.validIncluded} 题）`
+                }
+                loadingLabel="正在入库…"
+                successLabel="已入库"
                 disabled={
                   summary.validIncluded === 0 ||
                   summary.errorIncluded > 0 ||
@@ -2488,13 +2541,7 @@ export function ImportWorkbench({
                   washing
                 }
                 onClick={() => void handleCommit()}
-              >
-                {committing
-                  ? '正在入库…'
-                  : effectiveTargetBankMode === 'existing'
-                    ? `确认追加到题库（共 ${summary.validIncluded} 题）`
-                    : `确认导入题库（共 ${summary.validIncluded} 题）`}
-              </button>
+              />
             </div>
           )}
         </motion.div>
