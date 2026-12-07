@@ -21,7 +21,6 @@ import {
   formatAnswerText,
   formatElapsed,
   getOptionLabel,
-  getOriginLabel,
   isObjectiveQuestion,
   sanitizeQuestionNote,
 } from '../core/questionUtils';
@@ -1031,9 +1030,6 @@ export function QuizSession({
     );
   }
 
-  const chapterTagText = chMeta ? `第 ${q.chapter} 章 · ${chMeta.short}` : `第 ${q.chapter} 章`;
-  const originLabel = getOriginLabel(q.source?.origin ?? 'comprehensive_bank');
-  const sourceTagText = `${originLabel}${q.source?.ref ? ` · ${q.source.ref}` : ''}`;
   const progressPct = total > 0 ? Math.round(((safeIndex + 1) / total) * 100) : 100;
   const baseExplainText = (q.explain ?? '').trim() || (q.explanation ?? '').trim();
   const cleanSourceNote = sanitizeQuestionNote(q.source?.note);
@@ -1056,10 +1052,12 @@ export function QuizSession({
   const correctMultiSet =
     q.type === 'multi' && Array.isArray(q.answer) ? new Set<number>(q.answer) : new Set<number>();
 
+  const showLiveScore = !isMockExam && !isRecite && liveSessionStats.answered > 0;
+
   return (
     <div className={`page-wrap page-wrap--session${!isMockExam && tutor.drawerOpen ? ' has-drawer' : ''}`}>
       <div className="session-topbar">
-        <div className="session-topbar__row">
+        <div className="session-topbar__row session-topbar__row--primary">
           <button
             type="button"
             data-testid="quiz-exit"
@@ -1081,59 +1079,66 @@ export function QuizSession({
               <RollingNumber value={`${safeIndex + 1} / ${total}`} durationMs={900} staggerMs={40} />
             </span>
           </div>
+        </div>
 
-          <div className="session-topbar__right">
-            {!isMockExam && !isRecite && liveSessionStats.answered > 0 && (
-              <span
-                data-testid="session-live-score"
-                className="session-live-score"
-                aria-label="实时得分与正确率"
-              >
-                <span>得分</span>
-                <RollingNumber
-                  className="session-live-score__num"
-                  value={liveSessionStats.correct * 4}
-                  durationMs={900}
-                  staggerMs={40}
-                />
-                <span aria-hidden="true">·</span>
-                <RollingNumber
-                  className="session-live-score__num"
-                  value={liveSessionStats.accuracyPct}
-                  suffix="%"
-                  durationMs={900}
-                  staggerMs={40}
-                />
-              </span>
-            )}
+        <div className="session-topbar__row session-topbar__row--controls">
+          <div className="session-topbar__controls-left">
             {!isMockExam && (
-              <div
-                className="recite-mode-toggle elastic-tabs"
-                role="group"
-                aria-label="作答与背题切换"
-                data-testid="recite-mode-toggle"
-              >
-                <ElasticTabCapsule selected={isRecite} selector="[aria-pressed='true']" />
-                <button
-                  type="button"
-                  data-testid="mode-toggle-practice"
-                  aria-pressed={!isRecite}
-                  className={`recite-mode-toggle__btn${!isRecite ? ' is-active' : ''}`}
-                  onClick={() => switchTabPanel('practice', isRecite ? -1 : 0, () => setReciteMode(false))}
+              <>
+                <span
+                  data-testid={showLiveScore ? 'session-live-score' : undefined}
+                  aria-hidden={showLiveScore ? undefined : 'true'}
+                  className={`session-live-score${showLiveScore ? '' : ' is-placeholder'}`}
+                  aria-label={showLiveScore ? '实时得分与正确率' : undefined}
                 >
-                  做题
-                </button>
-                <button
-                  type="button"
-                  data-testid="mode-toggle-recite"
-                  aria-pressed={isRecite}
-                  className={`recite-mode-toggle__btn${isRecite ? ' is-active' : ''}`}
-                  onClick={() => switchTabPanel('practice', isRecite ? 0 : 1, () => setReciteMode(true))}
+                  <span>得分</span>
+                  <RollingNumber
+                    className="session-live-score__num"
+                    value={liveSessionStats.correct * 4}
+                    durationMs={900}
+                    staggerMs={40}
+                  />
+                  <span aria-hidden="true">·</span>
+                  <RollingNumber
+                    className="session-live-score__num"
+                    value={liveSessionStats.accuracyPct}
+                    suffix="%"
+                    durationMs={900}
+                    staggerMs={40}
+                  />
+                </span>
+
+                <div
+                  className="recite-mode-toggle elastic-tabs"
+                  role="group"
+                  aria-label="作答与背题切换"
+                  data-testid="recite-mode-toggle"
                 >
-                  背题
-                </button>
-              </div>
+                  <ElasticTabCapsule selected={isRecite} selector="[aria-pressed='true']" />
+                  <button
+                    type="button"
+                    data-testid="mode-toggle-practice"
+                    aria-pressed={!isRecite}
+                    className={`recite-mode-toggle__btn${!isRecite ? ' is-active' : ''}`}
+                    onClick={() => switchTabPanel('practice', isRecite ? -1 : 0, () => setReciteMode(false))}
+                  >
+                    做题
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="mode-toggle-recite"
+                    aria-pressed={isRecite}
+                    className={`recite-mode-toggle__btn${isRecite ? ' is-active' : ''}`}
+                    onClick={() => switchTabPanel('practice', isRecite ? 0 : 1, () => setReciteMode(true))}
+                  >
+                    背题
+                  </button>
+                </div>
+              </>
             )}
+          </div>
+
+          <div className="session-topbar__controls-right">
             {isMockExam ? (
               <span
                 className={`session-timer session-timer--countdown${
@@ -1203,14 +1208,8 @@ export function QuizSession({
             <div className="question-card__head">
               <div className="question-card__tags">
                 <span className="pill pill--index">第 {safeIndex + 1} 题</span>
-                <span data-testid="q-chapter-tag" className="pill pill--neutral">
-                  {chapterTagText}
-                </span>
                 <span data-testid="q-type-tag" className={`pill pill--type pill--type-${q.type}`}>
                   {TYPE_NAME[q.type]}
-                </span>
-                <span data-testid="q-source-tag" className="pill pill--subtle">
-                  {sourceTagText}
                 </span>
                 {q.aiInferredAnswer === true && (
                   <span data-testid="q-ai-inferred-badge" className="pill pill--warn">
