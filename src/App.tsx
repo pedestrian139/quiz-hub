@@ -40,6 +40,7 @@ import {
   type ApiConfig,
 } from './services/apiConfig';
 import { Icon } from './components/Icons';
+import { SkeletonShimmer } from './components/motion';
 import { pageForRoute, useViewHistory } from './hooks/useViewHistory';
 import type { Route } from './router/useHashRoute';
 import { HubPage } from './pages/HubPage';
@@ -935,7 +936,11 @@ function AppShell() {
       )}
 
       <main className="app-main" aria-busy={!library.ready}>
-        {!library.ready && <p className="page-wrap" role="status">正在读取题库…</p>}
+        {!library.ready && (
+          <div className="page-wrap">
+            <SkeletonShimmer variant="question" label="正在读取题库…" />
+          </div>
+        )}
         {library.ready && route === 'hub' && (
           <HubPage
             viewModel={viewModel}
@@ -971,7 +976,13 @@ function AppShell() {
         )}
 
         {library.ready && quizView?.type === 'session' && (
-          <Suspense fallback={<p className="page-wrap" role="status">正在准备练习…</p>}>
+          <Suspense
+            fallback={
+              <div className="page-wrap">
+                <SkeletonShimmer variant="question" label="正在准备练习…" />
+              </div>
+            }
+          >
             <QuizSession
               key={quizView.spec.id}
               spec={quizView.spec}

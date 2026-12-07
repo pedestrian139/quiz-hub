@@ -1,0 +1,472 @@
+/* ==========================================================================
+   Phase 7D: Question Switch Continuity, Tactile Feedback,
+   3-Layer Liquid Glass Answer Sheet Drawer & Apple Shimmer Skeleton
+   ========================================================================== */
+
+:root {
+  --phase7d-switch-dur: 500ms;
+  --phase7d-switch-dist: 48px;
+  --phase7d-drawer-dur: 450ms;
+  --phase7d-skel-fade: 200ms;
+
+  --qsheet-lg-bg: rgba(255, 255, 255, 0.76);
+  --qsheet-lg-blur: blur(28px) saturate(180%);
+  --qsheet-lg-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.62),
+    inset 0 0 16px rgba(255, 255, 255, 0.14),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.48);
+  --qsheet-lg-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.06),
+    0 28px 60px -12px rgba(0, 0, 0, 0.22);
+  --qsheet-scrim: rgba(9, 9, 11, 0.34);
+
+  --phase7d-skel-base: #ECECF1;
+  --phase7d-skel-glint: rgba(255, 255, 255, 0.72);
+}
+
+[data-theme='dark'] {
+  --qsheet-lg-bg: rgba(26, 28, 34, 0.72);
+  --qsheet-lg-blur: blur(28px) saturate(180%) brightness(1.12);
+  --qsheet-lg-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.18),
+    inset 0 0 16px rgba(255, 255, 255, 0.06),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --qsheet-lg-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.35),
+    0 32px 72px -12px rgba(0, 0, 0, 0.80);
+  --qsheet-scrim: rgba(0, 0, 0, 0.56);
+
+  --phase7d-skel-base: rgba(255, 255, 255, 0.065);
+  --phase7d-skel-glint: rgba(255, 255, 255, 0.075);
+}
+
+/* --------------------------------------------------------------------------
+   Module 1: Directional Question Stage & Option Feedback
+   -------------------------------------------------------------------------- */
+.q-stage {
+  position: relative;
+  overflow: hidden;
+  transition: height var(--phase7d-switch-dur) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.q-stage__slide {
+  will-change: transform, opacity;
+}
+
+.q-stage__ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.option-btn:not(:disabled):active,
+.tf-btn:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.phase7d-check-svg {
+  display: block;
+}
+
+.phase7d-check-path {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  animation: phase7d-draw-check 280ms cubic-bezier(0.22, 1, 0.36, 1) 40ms forwards;
+}
+
+@keyframes phase7d-draw-check {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Module 2: 3-Layer Anti-Bleed Liquid Glass Answer Sheet Drawer
+   -------------------------------------------------------------------------- */
+.qsheet-root {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+
+.qsheet-root.is-open {
+  pointer-events: auto;
+}
+
+.qsheet-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--qsheet-scrim);
+  opacity: 0;
+  transition: opacity var(--phase7d-drawer-dur) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.qsheet-root.is-open .qsheet-scrim {
+  opacity: 1;
+}
+
+.qsheet-drawer {
+  --qsheet-r: 24px;
+  --qsheet-clip-r: 24px;
+  position: fixed;
+  top: 76px;
+  right: 24px;
+  width: min(416px, calc(100vw - 48px));
+  max-height: calc(100vh - 100px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--qsheet-r);
+  box-shadow: var(--qsheet-lg-shadow);
+  opacity: 0;
+  transform: translate3d(0, 22px, 0) scale(0.97);
+  transition:
+    transform var(--phase7d-drawer-dur) cubic-bezier(0.22, 1.06, 0.36, 1),
+    opacity calc(var(--phase7d-drawer-dur) * 0.65) cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.qsheet-root.is-open .qsheet-drawer {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.qsheet-drawer.is-dragging,
+.qsheet-scrim.is-dragging {
+  transition: none !important;
+}
+
+.qsheet-lg-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  clip-path: inset(0 round var(--qsheet-clip-r));
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.qsheet-lg-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--qsheet-lg-bg);
+  -webkit-backdrop-filter: var(--qsheet-lg-blur);
+  backdrop-filter: var(--qsheet-lg-blur);
+  box-shadow: var(--qsheet-lg-glow);
+  transition: background-color 240ms ease, box-shadow 240ms ease;
+}
+
+.qsheet-lg-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 20px 20px;
+  max-height: inherit;
+  min-height: 0;
+}
+
+.qsheet-drag-zone {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.qsheet-drag-zone:active {
+  cursor: grabbing;
+}
+
+.qsheet-grab-bar {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--apple-text-tertiary, #86868B);
+  opacity: 0.42;
+  margin: 2px auto 12px;
+  transition: opacity 160ms ease, width 160ms ease;
+}
+
+.qsheet-drag-zone:hover .qsheet-grab-bar {
+  opacity: 0.72;
+  width: 44px;
+}
+
+.qsheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.qsheet-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  color: var(--apple-text-primary);
+}
+
+.qsheet-close-btn {
+  border: 0;
+  background: var(--apple-bg-subtle);
+  color: var(--apple-text-secondary);
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.qsheet-close-btn:hover {
+  background: var(--apple-bg-hover);
+  color: var(--apple-text-primary);
+}
+
+.qsheet-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--apple-bg-muted, rgba(128, 128, 136, 0.16));
+  color: var(--apple-text-tertiary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.qsheet-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 0.5px solid var(--apple-border-subtle);
+  flex-shrink: 0;
+}
+
+.qsheet-filters {
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.qsheet-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.qsheet-drawer .answer-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.qsheet-drawer .sheet-btn {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 12px;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-weight: 650;
+  transition: transform 160ms cubic-bezier(0.22, 1.08, 0.36, 1), background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.qsheet-drawer .sheet-btn:active {
+  transform: scale(0.94);
+}
+
+.qsheet-drawer .sheet-btn.is-current {
+  box-shadow: 0 0 0 2px var(--apple-accent);
+}
+
+.qsheet-drawer .answer-sheet-card__foot {
+  flex-shrink: 0;
+  margin-top: 14px;
+  padding-top: 12px;
+}
+
+@media (max-width: 767px) {
+  .qsheet-kbd {
+    display: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .qsheet-drawer {
+    --qsheet-r: 24px 24px 0 0;
+    --qsheet-clip-r: 24px;
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 82vh;
+    border-radius: 24px 24px 0 0;
+    opacity: 1;
+    transform: translate3d(0, 102%, 0);
+  }
+
+  .qsheet-lg-clip {
+    clip-path: inset(0 round 24px 24px 0 0);
+  }
+
+  .qsheet-root.is-open .qsheet-drawer {
+    transform: translate3d(0, 0, 0);
+  }
+
+  .qsheet-lg-content {
+    padding: 10px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Module 3: Apple-Style Soft Shimmer Skeleton & 200ms Cross-Fade
+   -------------------------------------------------------------------------- */
+.phase7d-skel-crossfade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+}
+
+.phase7d-skel-content,
+.phase7d-skel-layer {
+  grid-area: 1 / 1;
+  transition: opacity var(--phase7d-skel-fade) ease;
+  min-width: 0;
+}
+
+.phase7d-skel-crossfade[data-loading='true'] .phase7d-skel-content {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.phase7d-skel-crossfade[data-loading='false'] .phase7d-skel-layer {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.phase7d-skel-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.phase7d-skel-bar,
+.phase7d-skel-row {
+  position: relative;
+  overflow: hidden;
+  background: var(--phase7d-skel-base);
+}
+
+.phase7d-skel-bar::after,
+.phase7d-skel-row::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--phase7d-skel-glint) 50%,
+    transparent 100%
+  );
+  animation: phase7d-apple-shimmer 1.75s linear infinite;
+}
+
+@keyframes phase7d-apple-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.phase7d-skel-meta {
+  width: 124px;
+  height: 18px;
+  border-radius: 999px;
+}
+
+.phase7d-skel-line-lg {
+  width: 92%;
+  height: 20px;
+  border-radius: 8px;
+}
+
+.phase7d-skel-line-md {
+  width: 72%;
+  height: 18px;
+  border-radius: 8px;
+}
+
+.phase7d-skel-line-sm {
+  width: 54%;
+  height: 16px;
+  border-radius: 8px;
+}
+
+.phase7d-skel-row {
+  height: 52px;
+  border-radius: 14px;
+}
+
+.phase7d-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Reduced Motion Fallback (150ms fade, 0px displacement)
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --phase7d-switch-dur: 150ms;
+    --phase7d-switch-dist: 0px;
+    --phase7d-drawer-dur: 150ms;
+  }
+
+  .q-stage {
+    transition: none;
+  }
+
+  .phase7d-check-path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .phase7d-skel-bar::after,
+  .phase7d-skel-row::after {
+    animation: none;
+  }
+
+  .qsheet-drawer {
+    transform: none;
+  }
+}
