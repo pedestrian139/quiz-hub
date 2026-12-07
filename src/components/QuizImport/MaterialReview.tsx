@@ -1,4 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { MorphButton, type MorphButtonState } from '../motion';
 import { formatAnswerText } from '../../core/questionUtils';
 import type { PracticeScope } from '../../core/practiceScope';
 import { TYPE_NAME } from '../../data/catalog';
@@ -24,8 +25,18 @@ export function MaterialReview({ result, title, scope, taskId, library, onImport
   const [targetId, setTargetId] = useState('');
   const [replaceNote, setReplaceNote] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [morphState, setMorphState] = useState<MorphButtonState>('idle');
   const [error, setError] = useState('');
   const busy = useRef(false);
+  const morphResetTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (morphResetTimerRef.current !== null) {
+        window.clearTimeout(morphResetTimerRef.current);
+      }
+    };
+  }, []);
   const note = result.studyNote;
   const candidates = library.banks.filter(({ builtin }) => !builtin);
   const target = candidates.find(({ id }) => id === targetId);
@@ -51,7 +62,12 @@ export function MaterialReview({ result, title, scope, taskId, library, onImport
     if (!current()) return;
     busy.current = true;
     setSaving(true);
+    setMorphState('loading');
     setError('');
+    if (morphResetTimerRef.current !== null) {
+      window.clearTimeout(morphResetTimerRef.current);
+      morphResetTimerRef.current = null;
+    }
     try {
       const items = questions.map((question) => ({ ...question, stem: question.stem.trim(), explain: question.explain.trim() }));
       const chapters = result.bank?.chapters ?? note?.outline.filter(({ level }) => level === 2)
@@ -68,8 +84,14 @@ export function MaterialReview({ result, title, scope, taskId, library, onImport
       await library.selectBank(saved.id);
       if (!current()) return;
       await materialImportStore.markImported();
+      setMorphState('success');
+      morphResetTimerRef.current = window.setTimeout(() => {
+        setMorphState('idle');
+        morphResetTimerRef.current = null;
+      }, 1500);
       onImported(saved.name);
     } catch (cause) {
+      setMorphState('idle');
       if (current()) setError(cause instanceof Error ? cause.message : '入库失败，已保留待审核结果，请重试。');
     } finally {
       busy.current = false;
@@ -152,9 +174,15 @@ export function MaterialReview({ result, title, scope, taskId, library, onImport
       )}
       {error && <p className="material-warning" role="alert">{error}</p>}
       <div className="material-actions">
-        <button type="submit" className="material-button material-button--primary" disabled={!valid || saving}>
-          {saving ? '正在入库…' : '确认入库'}
-        </button>
+        <MorphButton
+          type="submit"
+          state={morphState}
+          idleLabel="确认入库"
+          loadingLabel="正在入库…"
+          successLabel="已入库"
+          disabled={!valid || saving}
+          data-testid="material-confirm-import-btn"
+        />
       </div>
     </form>
   );

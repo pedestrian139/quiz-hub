@@ -35,7 +35,7 @@ export function TopNav({
   const { user } = useAuthUiState();
   const signedIn = user && !user.isGuest;
   const initial = signedIn && Array.from(user.nickname || user.email || '')[0]?.toUpperCase();
-  const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl+K';
+  const shortcut = 'Ctrl K';
 
   return (
     <header className="site-header topnav-shell">
