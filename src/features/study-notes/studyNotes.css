@@ -350,12 +350,19 @@
   min-width: 0;
   min-height: 38px;
   padding: 0;
-  outline: none;
-  border: 0;
-  background: none;
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  -webkit-appearance: none;
+  appearance: none;
   color: var(--apple-text-primary);
   font: inherit;
   font-size: 14px;
+}
+
+.study-reader__search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
 }
 
 .study-reader__search input::placeholder {
@@ -363,9 +370,12 @@
   opacity: 1;
 }
 
+.study-reader__search input:focus,
 .study-reader__search input:focus-visible {
-  box-shadow: none;
-  outline: none;
+  outline: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
 }
 
 .study-reader__layout {
