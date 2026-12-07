@@ -40,13 +40,51 @@ export async function requireOwner(req: Request, body: Record<string, unknown>, 
   return data.user;
 }
 
+const WILDCARD_PORT_RE = /^(https?):\/\/([a-z0-9-]+(?:\.[a-z0-9-]+)*):\*$/i;
+const WILDCARD_SUBDOMAIN_RE = /^(https?):\/\/\*\.([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::(\d+|\*))?$/i;
+const DNS_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export function isAllowedOrigin(origin: string, allowedEntries: readonly string[]): boolean {
+  const parsed = URL.parse(origin);
+  if (!parsed || parsed.origin !== origin || parsed.username || parsed.password) return false;
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+
+  const host = parsed.hostname.toLowerCase();
+  for (const rawPattern of allowedEntries) {
+    const pattern = rawPattern.trim();
+    if (!pattern) continue;
+    if (pattern === origin) return true;
+
+    const portMatch = WILDCARD_PORT_RE.exec(pattern);
+    if (portMatch) {
+      const [, proto, expectedHost] = portMatch;
+      if (parsed.protocol === `${proto!.toLowerCase()}:` && host === expectedHost!.toLowerCase()) {
+        return true;
+      }
+      continue;
+    }
+
+    const subMatch = WILDCARD_SUBDOMAIN_RE.exec(pattern);
+    if (subMatch) {
+      const [, proto, suffix, portSpec] = subMatch;
+      if (parsed.protocol !== `${proto!.toLowerCase()}:`) continue;
+      if (portSpec !== '*' && parsed.port !== (portSpec ?? '')) continue;
+      const dotSuffix = `.${suffix!.toLowerCase()}`;
+      if (!host.endsWith(dotSuffix)) continue;
+      const subLabel = host.slice(0, -dotSuffix.length);
+      if (DNS_LABEL_RE.test(subLabel)) return true;
+    }
+  }
+  return false;
+}
+
 export function serve(handler: (req: Request, body: Record<string, unknown>) => Promise<unknown>): void {
   Deno.serve(async (req) => {
     const origin = req.headers.get('origin');
-    const allowedOrigins = (Deno.env.get('QUIZHUB_ALLOWED_ORIGINS') ?? '').split(',').map((item) => item.trim());
+    const allowedOrigins = (Deno.env.get('QUIZHUB_ALLOWED_ORIGINS') ?? '').split(',').map((item) => item.trim()).filter(Boolean);
     const headers = new Headers({ 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', vary: 'Origin' });
     if (origin) {
-      if (!allowedOrigins.includes(origin)) return new Response(null, { status: 403, headers });
+      if (!isAllowedOrigin(origin, allowedOrigins)) return new Response(null, { status: 403, headers });
       headers.set('access-control-allow-origin', origin);
       headers.set('access-control-allow-methods', 'POST, OPTIONS');
       headers.set('access-control-allow-headers', 'authorization, apikey, x-client-info, content-type, x-supabase-api-version, x-region');
