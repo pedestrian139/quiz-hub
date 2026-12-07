@@ -23,10 +23,15 @@ export async function invokeDatabaseFunction<T>(
   const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
   const { data, error } = await getDatabaseClient().functions.invoke<T>(name, { body, headers });
   if (error instanceof FunctionsHttpError) {
+    const status = (error.context as Response | undefined)?.status;
     const payload = await (error.context as Response).json().catch(() => null) as { error?: string } | null;
+    console.error('[QuizHub][db]', name, 'HTTP error', { action: body.action, status, payload, error });
     throw new Error(payload?.error || '云端操作失败，请稍后重试。', { cause: error });
   }
-  if (error) throw new Error('无法连接云端服务，请稍后重试。', { cause: error });
+  if (error) {
+    console.error('[QuizHub][db]', name, 'invoke failed', { action: body.action, error });
+    throw new Error('无法连接云端服务，请稍后重试。', { cause: error });
+  }
   if (data === null) throw new Error('云端返回的数据为空。');
   return data;
 }
