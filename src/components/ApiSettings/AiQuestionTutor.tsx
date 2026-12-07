@@ -23,7 +23,7 @@ import {
   type SubjectiveGradeFeedback,
 } from '../../services';
 import { Icon } from '../Icons';
-import { ReasoningCollapse, parseReasoningContent } from '../motion';
+import { ReasoningCollapse, SkeletonCrossfade, parseReasoningContent } from '../motion';
 import { RichContent } from '../RichContent';
 import './ApiSettings.css';
 
@@ -881,7 +881,13 @@ export function AiExplainDrawer({ tutor }: { tutor: AiQuestionTutorController })
             elapsedSec={explainElapsedSec}
             defaultExpanded={!isCachedHit}
           >
-            {formalAnswerContent ? <RichContent content={formalAnswerContent} /> : null}
+            <SkeletonCrossfade
+              loading={explainLoading && !formalAnswerContent.trim()}
+              variant="ai-explain"
+              label="正在生成深度解析…"
+            >
+              {formalAnswerContent ? <RichContent content={formalAnswerContent} /> : null}
+            </SkeletonCrossfade>
           </ReasoningCollapse>
         ) : explainText ? (
           <RichContent content={explainText} />
