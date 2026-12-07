@@ -37,23 +37,48 @@
   }
 }
 
+:root {
+  --spotlight-lg-bg: rgba(255, 255, 255, 0.86);
+  --spotlight-lg-blur: blur(28px) saturate(180%);
+  --spotlight-lg-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.72),
+    inset 0 0 16px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+  --spotlight-lg-shadow:
+    0 8px 24px rgba(0, 0, 0, 0.09),
+    0 32px 68px -12px rgba(0, 0, 0, 0.26);
+  --spotlight-scrim: rgba(9, 9, 11, 0.36);
+}
+
+[data-theme='dark'] {
+  --spotlight-lg-bg: rgba(22, 24, 30, 0.84);
+  --spotlight-lg-blur: blur(28px) saturate(180%) brightness(1.12);
+  --spotlight-lg-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.16),
+    inset 0 0 16px rgba(255, 255, 255, 0.05),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --spotlight-lg-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.42),
+    0 36px 76px -12px rgba(0, 0, 0, 0.84);
+  --spotlight-scrim: rgba(0, 0, 0, 0.62);
+}
+
 .spotlight {
   width: min(640px, calc(100% - 24px));
   max-width: none;
   max-height: calc(100dvh - 24px);
   margin: auto;
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--apple-border-default);
-  border-radius: var(--apple-radius-lg);
-  background: var(--apple-bg-glass);
+  overflow: visible;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
   color: var(--apple-text-primary);
-  backdrop-filter: var(--apple-glass-blur);
-  box-shadow: var(--apple-shadow-modal);
+  box-shadow: var(--spotlight-lg-shadow);
 }
 
 .spotlight::backdrop {
-  background: var(--apple-bg-scrim);
+  background: var(--spotlight-scrim);
 }
 
 .spotlight__panel {
@@ -61,6 +86,43 @@
   flex-direction: column;
   max-height: inherit;
   min-width: 0;
+}
+
+.spotlight__lg-shell {
+  position: relative;
+  border-radius: 24px;
+}
+
+.spotlight__lg-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  clip-path: inset(0 round 24px);
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.spotlight__lg-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--spotlight-lg-bg);
+  -webkit-backdrop-filter: var(--spotlight-lg-blur);
+  backdrop-filter: var(--spotlight-lg-blur);
+  box-shadow: var(--spotlight-lg-glow);
+}
+
+.spotlight__lg-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+  min-width: 0;
+  border-radius: inherit;
+  overflow: hidden;
 }
 
 .spotlight__visually-hidden {
@@ -242,9 +304,63 @@
 }
 
 .spotlight__stem {
+  display: block;
   font-size: 14px;
   line-height: 1.5;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.spotlight__rich {
+  display: block;
+  font-size: inherit;
+  line-height: 1.5;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.spotlight__rich :is(p, ul, ol, pre, blockquote, h1, h2, h3, h4, h5, h6) {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.spotlight__rich > * + * {
+  margin-top: 4px;
+}
+
+.spotlight__rich :is(ul, ol) {
+  padding-left: 18px;
+}
+
+.spotlight__rich :is(pre, code, table) {
+  max-width: 100%;
+  overflow: hidden;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.spotlight__rich .katex {
+  font-size: 1em;
+  line-height: 1.35;
+  max-width: 100%;
+}
+
+.spotlight__rich .katex-display {
+  margin: 4px 0;
+  padding: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-align: left;
+}
+
+.spotlight__rich .katex-display > .katex {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
 }
 
 .spotlight__stem mark {
@@ -270,7 +386,7 @@
   justify-content: flex-end;
   padding: 10px 16px;
   border-top: 1px solid var(--apple-border-subtle);
-  background: var(--apple-bg-elevated);
+  background: transparent;
 }
 
 .spotlight__footer button {
