@@ -569,13 +569,17 @@ export async function hydrateAccountFromCloud(
 
   const run = (async () => {
     emitSnapshot({ status: 'hydrating', message: null });
-    const [banksRes, progressRes, apiRes] = await Promise.allSettled([
+    const [banksRes, progressRes, apiRes, notesRes] = await Promise.allSettled([
       listCloudBanks(),
       listCloudProgress(),
       restoreCloudApiConfig(userId),
       studyNotesSync?.refresh(),
     ]);
     if (epoch !== sessionEpoch) return;
+
+    if (notesRes.status === 'rejected') {
+      console.error('[QuizHub][cloudSync] studyNotesSync.refresh failed:', notesRes.reason);
+    }
 
     let anyRejected = false;
     let banksChanged = false;
@@ -586,6 +590,7 @@ export async function hydrateAccountFromCloud(
         if (apiRes.value) clearLocalApiConfigStorage(scope, ['local']);
         setCloudMemoryApiConfig(scope, apiRes.value);
       } else {
+        console.error('[QuizHub][cloudSync] restoreCloudApiConfig failed:', apiRes.reason);
         anyRejected = true;
       }
     }
@@ -872,6 +877,7 @@ export async function hydrateAccountFromCloud(
         }
       }
     } else {
+      console.error('[QuizHub][cloudSync] listCloudBanks failed:', banksRes.reason);
       anyRejected = true;
     }
 
@@ -905,6 +911,7 @@ export async function hydrateAccountFromCloud(
         }
       }
     } else {
+      console.error('[QuizHub][cloudSync] listCloudProgress failed:', progressRes.reason);
       anyRejected = true;
     }
 
