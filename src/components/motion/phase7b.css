@@ -1,0 +1,848 @@
+/* ==========================================================================
+   QuizHub Phase 7B · Liquid Glass Stack, MorphButton, DynamicIsland & StackedToast
+   Locked parameters:
+   - Toast stacked bg alpha: 0.86 | expanded bg alpha: 0.48 | duration: 450ms
+   - Spotlight & Dynamic Island duration: 700ms
+   ========================================================================== */
+
+@property --lg-r {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 22px;
+}
+
+:root,
+html[data-theme='light'],
+[data-theme='light'] {
+  --phase7b-toast-bg-rgb: 255, 255, 255;
+  --phase7b-toast-stack-alpha: 0.86;
+  --phase7b-toast-expand-alpha: 0.48;
+  --phase7b-toast-dur: 450ms;
+  --phase7b-overlay-dur: 700ms;
+
+  --phase7b-ease-spring: cubic-bezier(0.22, 1.08, 0.36, 1);
+  --phase7b-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --phase7b-lg-bg: rgba(255, 255, 255, 0.76);
+  --phase7b-lg-blur: blur(28px) saturate(180%);
+  --phase7b-lg-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.58),
+    inset 0 0 16px rgba(255, 255, 255, 0.14),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.45);
+  --phase7b-lg-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.06),
+    0 28px 60px -12px rgba(0, 0, 0, 0.22);
+
+  --phase7b-island-ok-bg: rgba(242, 253, 246, 0.80);
+  --phase7b-island-ok-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.65),
+    inset 0 0 0 0.5px rgba(30, 142, 62, 0.26);
+  --phase7b-island-warn-bg: rgba(255, 249, 240, 0.82);
+  --phase7b-island-warn-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.65),
+    inset 0 0 0 0.5px rgba(201, 106, 0, 0.28);
+
+  --phase7b-hl-bg: rgba(0, 113, 227, 0.16);
+  --phase7b-hl-ink: #005BBF;
+}
+
+html[data-theme='dark'],
+[data-theme='dark'] {
+  --phase7b-toast-bg-rgb: 26, 28, 34;
+
+  --phase7b-lg-bg: rgba(26, 28, 34, 0.72);
+  --phase7b-lg-blur: blur(28px) saturate(180%) brightness(1.12);
+  --phase7b-lg-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.18),
+    inset 0 0 16px rgba(255, 255, 255, 0.06),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+  --phase7b-lg-shadow:
+    0 8px 20px rgba(0, 0, 0, 0.35),
+    0 32px 72px -12px rgba(0, 0, 0, 0.80);
+
+  --phase7b-island-ok-bg: rgba(20, 36, 28, 0.76);
+  --phase7b-island-ok-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.18),
+    inset 0 0 0 0.5px rgba(34, 197, 94, 0.34);
+  --phase7b-island-warn-bg: rgba(38, 30, 18, 0.78);
+  --phase7b-island-warn-glow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.18),
+    inset 0 0 0 0.5px rgba(245, 158, 11, 0.34);
+
+  --phase7b-hl-bg: rgba(59, 139, 255, 0.26);
+  --phase7b-hl-ink: #93C5FD;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ==========================================================================
+   3-Layer Anti-Bleed Liquid Glass Stack
+   Outer shadow (no filter) -> Hard clip layer -> Optical blur layer -> Ink
+   ========================================================================== */
+.p7b-lg-shell {
+  position: relative;
+  border-radius: var(--lg-r);
+  box-shadow: var(--phase7b-lg-shadow);
+}
+
+.p7b-lg-clip {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  clip-path: inset(0 round var(--lg-r));
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.p7b-lg-glass {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--phase7b-lg-bg);
+  backdrop-filter: var(--phase7b-lg-blur);
+  -webkit-backdrop-filter: var(--phase7b-lg-blur);
+  box-shadow: var(--phase7b-lg-glow);
+  transition: background-color 260ms var(--phase7b-ease-out), box-shadow 260ms var(--phase7b-ease-out);
+}
+
+.p7b-lg-content {
+  position: relative;
+  z-index: 2;
+}
+
+/* ==========================================================================
+   Pattern 2.2 · MorphButton (Idle -> Circular Spinner -> Success Pill)
+   ========================================================================== */
+.morph-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 128px;
+  height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--apple-accent-solid);
+  color: var(--on-solid, #ffffff);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px -3px rgba(0, 113, 227, 0.36);
+  transition:
+    min-width 320ms var(--phase7b-ease-spring),
+    width 320ms var(--phase7b-ease-spring),
+    padding 320ms var(--phase7b-ease-spring),
+    border-radius 320ms var(--phase7b-ease-spring),
+    background-color 240ms var(--phase7b-ease-out),
+    transform 130ms var(--phase7b-ease-out),
+    box-shadow 240ms var(--phase7b-ease-out),
+    opacity 180ms var(--phase7b-ease-out);
+}
+
+[data-theme='dark'] .morph-btn {
+  box-shadow: 0 6px 18px -4px rgba(28, 105, 212, 0.5);
+}
+
+.morph-btn:hover:not(:disabled):not([data-morph-state='loading']) {
+  background: var(--apple-accent-solid-hover);
+}
+
+.morph-btn:active:not(:disabled):not([data-morph-state='loading']) {
+  transform: scale(0.95);
+}
+
+.morph-btn:disabled:not([data-morph-state='loading']):not([data-morph-state='success']) {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.morph-btn[data-morph-state='loading'] {
+  min-width: 44px;
+  width: 44px;
+  padding: 0;
+  border-radius: 22px;
+  cursor: wait;
+}
+
+.morph-btn[data-morph-state='success'] {
+  min-width: 138px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: var(--apple-ok-solid);
+  box-shadow: 0 6px 18px -4px rgba(30, 142, 62, 0.42);
+}
+
+.morph-btn__sizer {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.morph-btn[data-morph-state='loading'] .morph-btn__sizer {
+  display: none;
+}
+
+.morph-btn__layer {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  transition:
+    opacity 150ms var(--phase7b-ease-out),
+    transform 220ms var(--phase7b-ease-out),
+    filter 150ms var(--phase7b-ease-out);
+}
+
+.morph-btn__layer--idle {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+}
+
+.morph-btn__layer--loading {
+  opacity: 0;
+  transform: scale(0.75);
+}
+
+.morph-btn__layer--success {
+  opacity: 0;
+  transform: scale(0.86);
+}
+
+.morph-btn[data-morph-state='loading'] .morph-btn__layer--idle {
+  opacity: 0;
+  transform: scale(0.85);
+  filter: blur(3px);
+}
+
+.morph-btn[data-morph-state='loading'] .morph-btn__layer--loading {
+  opacity: 1;
+  transform: scale(1);
+  transition-delay: 85ms;
+}
+
+.morph-btn[data-morph-state='success'] .morph-btn__layer--idle {
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+.morph-btn[data-morph-state='success'] .morph-btn__layer--success {
+  opacity: 1;
+  transform: scale(1);
+  transition-delay: 80ms;
+}
+
+.morph-btn__spinner {
+  width: 20px;
+  height: 20px;
+  animation: phase7b-spin 760ms linear infinite;
+}
+
+.morph-btn__check {
+  width: 16px;
+  height: 16px;
+}
+
+.morph-btn__check path {
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  transition: stroke-dashoffset 280ms var(--phase7b-ease-out) 120ms;
+}
+
+.morph-btn[data-morph-state='success'] .morph-btn__check path {
+  stroke-dashoffset: 0;
+}
+
+.morph-btn__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes phase7b-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ==========================================================================
+   Pattern 2.1 · DynamicIsland (Background Material Import)
+   ========================================================================== */
+.dynamic-island-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  background: rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity calc(var(--phase7b-overlay-dur) * 0.45) var(--phase7b-ease-out);
+}
+
+[data-theme='dark'] .dynamic-island-scrim {
+  background: rgba(0, 0, 0, 0.44);
+}
+
+.dynamic-island-scrim.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.dynamic-island-anchor {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  display: flex;
+  justify-content: center;
+  max-width: calc(100vw - 24px);
+  pointer-events: none;
+}
+
+.dynamic-island {
+  --lg-r: 22px;
+  pointer-events: auto;
+  width: min(312px, calc(100vw - 24px));
+  height: 44px;
+  transition:
+    width var(--phase7b-overlay-dur) var(--phase7b-ease-spring),
+    height var(--phase7b-overlay-dur) var(--phase7b-ease-spring),
+    --lg-r var(--phase7b-overlay-dur) var(--phase7b-ease-spring),
+    transform 180ms var(--phase7b-ease-out);
+}
+
+.dynamic-island:not(.is-expanded):hover {
+  transform: translateY(-1px);
+}
+
+.dynamic-island.is-expanded {
+  --lg-r: 26px;
+  width: min(382px, calc(100vw - 24px));
+  height: 204px;
+}
+
+.dynamic-island[data-state='completed'] .p7b-lg-glass {
+  background: var(--phase7b-island-ok-bg);
+  box-shadow: var(--phase7b-island-ok-glow);
+}
+
+.dynamic-island[data-state='interrupted'] .p7b-lg-glass {
+  background: var(--phase7b-island-warn-bg);
+  box-shadow: var(--phase7b-island-warn-glow);
+}
+
+.dynamic-island__content {
+  width: 100%;
+  height: 100%;
+}
+
+.dynamic-island__compact {
+  position: absolute;
+  inset: 0;
+  padding: 0 8px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 1;
+  filter: blur(0px);
+  transform: scale(1);
+  transition:
+    opacity calc(var(--phase7b-overlay-dur) * 0.35) var(--phase7b-ease-out) calc(var(--phase7b-overlay-dur) * 0.38),
+    filter calc(var(--phase7b-overlay-dur) * 0.35) var(--phase7b-ease-out) calc(var(--phase7b-overlay-dur) * 0.38),
+    transform calc(var(--phase7b-overlay-dur) * 0.45) var(--phase7b-ease-out) calc(var(--phase7b-overlay-dur) * 0.32);
+}
+
+.dynamic-island.is-expanded .dynamic-island__compact {
+  opacity: 0;
+  filter: blur(4px);
+  transform: scale(0.94);
+  pointer-events: none;
+  transition:
+    opacity calc(var(--phase7b-overlay-dur) * 0.24) var(--phase7b-ease-out) 0ms,
+    filter calc(var(--phase7b-overlay-dur) * 0.24) var(--phase7b-ease-out) 0ms,
+    transform calc(var(--phase7b-overlay-dur) * 0.24) var(--phase7b-ease-out) 0ms;
+}
+
+.dynamic-island__trigger {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--apple-text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.dynamic-island__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--apple-accent-solid);
+  box-shadow: 0 0 0 0 rgba(0, 113, 227, 0.4);
+  animation: phase7b-breathe 1.8s ease-in-out infinite;
+}
+
+.dynamic-island[data-state='completed'] .dynamic-island__dot,
+.dynamic-island[data-state='interrupted'] .dynamic-island__dot {
+  display: none;
+}
+
+@keyframes phase7b-breathe {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.92);
+    box-shadow: 0 0 0 0 rgba(0, 113, 227, 0.4);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+    box-shadow: 0 0 0 5px rgba(0, 113, 227, 0);
+  }
+}
+
+.dynamic-island__ring {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.dynamic-island__ring-track {
+  fill: none;
+  stroke: var(--track-bg);
+  stroke-width: 2.4;
+}
+
+.dynamic-island__ring-arc {
+  fill: none;
+  stroke: var(--apple-accent-solid);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 43.98;
+  transition: stroke-dashoffset 220ms linear;
+}
+
+.dynamic-island__state-badge {
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--apple-ok-soft);
+  color: var(--apple-ok);
+}
+
+.dynamic-island__state-badge--warn {
+  background: var(--apple-warn-soft);
+  color: var(--apple-warn);
+}
+
+.dynamic-island__compact-text {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dynamic-island[data-state='completed'] .dynamic-island__compact-text {
+  color: var(--apple-ok);
+}
+
+.dynamic-island[data-state='interrupted'] .dynamic-island__compact-text {
+  color: var(--apple-warn);
+}
+
+.dynamic-island__abort-icon {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--apple-bad-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  cursor: pointer;
+  transition: background-color 150ms var(--phase7b-ease-out);
+}
+
+.dynamic-island__abort-icon:hover {
+  background: var(--apple-bg-hover);
+}
+
+/* Expanded Card (Concentric: 26px outer = 16px inner + 10px pad) */
+.dynamic-island__expanded {
+  position: absolute;
+  inset: 0;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  opacity: 0;
+  filter: blur(4px);
+  transform: translateY(-4px) scale(0.97);
+  pointer-events: none;
+  transition:
+    opacity calc(var(--phase7b-overlay-dur) * 0.26) var(--phase7b-ease-out) 0ms,
+    filter calc(var(--phase7b-overlay-dur) * 0.26) var(--phase7b-ease-out) 0ms,
+    transform calc(var(--phase7b-overlay-dur) * 0.3) var(--phase7b-ease-out) 0ms;
+}
+
+.dynamic-island.is-expanded .dynamic-island__expanded {
+  opacity: 1;
+  filter: blur(0px);
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+  transition:
+    opacity calc(var(--phase7b-overlay-dur) * 0.45) var(--phase7b-ease-out) calc(var(--phase7b-overlay-dur) * 0.34),
+    filter calc(var(--phase7b-overlay-dur) * 0.45) var(--phase7b-ease-out) calc(var(--phase7b-overlay-dur) * 0.34),
+    transform calc(var(--phase7b-overlay-dur) * 0.55) var(--phase7b-ease-out) calc(var(--phase7b-overlay-dur) * 0.32);
+}
+
+.dynamic-island__box {
+  flex: 1;
+  border-radius: 16px;
+  background: rgba(120, 120, 128, 0.08);
+  padding: 13px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+[data-theme='dark'] .dynamic-island__box {
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.dynamic-island__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dynamic-island__meta {
+  min-width: 0;
+}
+
+.dynamic-island__filename {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--apple-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dynamic-island__stage {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--apple-text-tertiary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dynamic-island__pct {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--apple-accent-text);
+  flex: none;
+}
+
+.dynamic-island[data-state='completed'] .dynamic-island__pct {
+  color: var(--apple-ok);
+}
+
+.dynamic-island[data-state='interrupted'] .dynamic-island__pct {
+  color: var(--apple-warn);
+}
+
+.dynamic-island__track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--track-bg);
+  overflow: hidden;
+}
+
+.dynamic-island__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg in oklch, #38BDF8, var(--apple-accent-solid));
+  transition: width 220ms linear, background 240ms var(--phase7b-ease-out);
+}
+
+.dynamic-island[data-state='completed'] .dynamic-island__fill {
+  background: linear-gradient(90deg in oklch, #34D399, var(--apple-ok));
+}
+
+.dynamic-island[data-state='interrupted'] .dynamic-island__fill {
+  background: linear-gradient(90deg in oklch, #FBBF24, var(--apple-warn));
+}
+
+.dynamic-island__bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.dynamic-island__count {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--apple-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dynamic-island__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.dynamic-island__btn {
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: transform 130ms var(--phase7b-ease-out), background-color 160ms var(--phase7b-ease-out);
+}
+
+.dynamic-island__btn:active {
+  transform: scale(0.95);
+}
+
+.dynamic-island__btn--danger {
+  color: var(--apple-bad-text);
+}
+
+.dynamic-island__btn--primary {
+  background: var(--apple-accent-solid);
+  color: #ffffff;
+}
+
+.dynamic-island[data-state='completed'] .dynamic-island__btn--primary {
+  background: var(--apple-ok-solid);
+}
+
+/* ==========================================================================
+   Pattern 2.3 · StackedToast (Liquid Glass Depth Stack)
+   ========================================================================== */
+.stacked-toast-deck {
+  position: fixed;
+  top: 70px;
+  right: 20px;
+  width: min(344px, calc(100vw - 24px));
+  z-index: 160;
+  pointer-events: none;
+}
+
+.stacked-toast-deck__header {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-bottom: 8px;
+  opacity: 0;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 180ms var(--phase7b-ease-out), transform 180ms var(--phase7b-ease-out);
+}
+
+.stacked-toast-deck.has-multiple:hover .stacked-toast-deck__header,
+.stacked-toast-deck.has-multiple.is-expanded .stacked-toast-deck__header {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.stacked-toast-deck__action {
+  border: 0;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: var(--apple-bg-surface);
+  color: var(--apple-text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: var(--apple-shadow-sm);
+  cursor: pointer;
+}
+
+.stacked-toast-deck__list {
+  position: relative;
+  pointer-events: auto;
+  transition: height var(--phase7b-toast-dur) var(--phase7b-ease-out);
+}
+
+.stacked-toast {
+  --lg-r: 18px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform-origin: center top;
+  transition:
+    transform var(--phase7b-toast-dur) var(--phase7b-ease-spring),
+    opacity calc(var(--phase7b-toast-dur) * 0.72) var(--phase7b-ease-out);
+  will-change: transform, opacity;
+}
+
+.stacked-toast-deck:not(.is-expanded) .stacked-toast .p7b-lg-glass {
+  background: rgba(var(--phase7b-toast-bg-rgb), var(--phase7b-toast-stack-alpha));
+  transition: background-color var(--phase7b-toast-dur) var(--phase7b-ease-out), box-shadow 260ms var(--phase7b-ease-out);
+}
+
+.stacked-toast-deck.is-expanded .stacked-toast .p7b-lg-glass {
+  background: rgba(var(--phase7b-toast-bg-rgb), var(--phase7b-toast-expand-alpha));
+  transition: background-color var(--phase7b-toast-dur) var(--phase7b-ease-out), box-shadow 260ms var(--phase7b-ease-out);
+}
+
+.stacked-toast__inner {
+  padding: 12px 13px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  transition: opacity calc(var(--phase7b-toast-dur) * 0.65) var(--phase7b-ease-out);
+}
+
+/* Concentric: 18px outer - 8px visual pad = 10px icon badge */
+.stacked-toast__icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.stacked-toast__icon--info {
+  background: var(--apple-accent-soft);
+  color: var(--apple-accent-text);
+}
+
+.stacked-toast__icon--success {
+  background: var(--apple-ok-soft);
+  color: var(--apple-ok);
+}
+
+.stacked-toast__icon--error {
+  background: var(--apple-bad-soft);
+  color: var(--apple-bad-text);
+}
+
+.stacked-toast__copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.stacked-toast__title {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--apple-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.stacked-toast__desc {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--apple-text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.stacked-toast__close {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--apple-text-quaternary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+  transition: background-color 150ms, color 150ms;
+}
+
+.stacked-toast__close:hover {
+  background: var(--apple-bg-hover);
+  color: var(--apple-text-primary);
+}
+
+@media (max-width: 640px) {
+  .stacked-toast-deck {
+    top: 64px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p7b-lg-glass,
+  .morph-btn,
+  .morph-btn__layer,
+  .morph-btn__check path,
+  .dynamic-island,
+  .dynamic-island-scrim,
+  .dynamic-island__compact,
+  .dynamic-island__expanded,
+  .stacked-toast,
+  .stacked-toast__inner,
+  .stacked-toast-deck__list {
+    transition-duration: 150ms !important;
+    transition-delay: 0ms !important;
+  }
+
+  .dynamic-island__dot {
+    animation: none !important;
+  }
+}
