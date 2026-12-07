@@ -113,6 +113,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.activity-rings--compact {
+  grid-template-columns: 1fr;
+  justify-items: center;
+  padding: 12px 14px;
+  height: 100%;
+}
+
 .activity-rings__stage {
   position: relative;
   width: 164px;
