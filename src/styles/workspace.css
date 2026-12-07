@@ -1627,6 +1627,61 @@ textarea::placeholder {
   background: var(--apple-warn-soft);
   color: var(--apple-warn-solid);
 }
+.session-topbar__row--primary {
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.session-topbar__row--controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: 100%;
+}
+
+.session-topbar__controls-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.session-topbar__controls-right {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.session-live-score {
+  transition: opacity 180ms ease;
+}
+
+.session-live-score.is-placeholder {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (max-width: 640px) {
+  .session-topbar__row--controls {
+    gap: 8px;
+  }
+  .session-live-score.is-placeholder {
+    display: none;
+  }
+}
+
+.question-card__tags .pill--index {
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .page-wrap--session :is(.btn, .btn-flag, .btn-edit-question).liquid-glass-pill { transition: opacity 150ms ease-out; }
 }

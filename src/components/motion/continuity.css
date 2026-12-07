@@ -131,11 +131,11 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 40px;
-  padding: 5px 14px;
+  min-height: 44px;
+  padding: 6px 14px;
   gap: 8px;
   border: 0;
-  border-radius: var(--apple-radius-pill);
+  border-radius: 16px;
   background: var(--soft-pill-bg);
   font: inherit;
   text-align: start;
