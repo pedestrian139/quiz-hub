@@ -232,7 +232,7 @@ export function SpotlightSearchModal({ questions, chapterById, bankName, onClose
             <div ref={bodyRef} className="spotlight__body-content">
               {results.length > 0 ? (
                 <ul ref={listRef} className="spotlight__results" aria-label="匹配题目">
-                  {results.map(({ question, matchedFields }) => {
+                  {results.map(({ question, matchedFields, stemHighlights }) => {
                     const { id, stem, type, chapter } = question;
                     const hideFieldText = !matchedFields.includes('stem');
                     return (
@@ -252,7 +252,7 @@ export function SpotlightSearchModal({ questions, chapterById, bankName, onClose
                               {hideFieldText && matchedFields.includes('explanation') && <span className="spotlight__tag">命中解析</span>}
                             </span>
                             <span className="spotlight__stem">
-                              <RichContent content={stem} className="spotlight__rich" />
+                              <RichContent content={stem} highlights={stemHighlights} className="spotlight__rich" />
                             </span>
                           </span>
                         </label>
