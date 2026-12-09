@@ -411,7 +411,7 @@ describe('Quiz Workspace (M3)', () => {
     expect(getLib()?.ready).toBe(true);
 
     // Built-in onboarding bank shows 3 questions & QuizHub branding
-    expect(container.querySelector('[data-testid="quiz-badge-total"]')?.textContent).toContain('3');
+    expect(container.querySelector('[data-testid="stat-done"]')?.textContent).toContain('总题库 3 题');
     expect(container.textContent).toContain('QuizHub');
     expect(container.textContent).not.toContain('人工智能导论');
 
@@ -449,7 +449,7 @@ describe('Quiz Workspace (M3)', () => {
       await new Promise((r) => setTimeout(r, 20));
     });
 
-    expect(container.querySelector('[data-testid="quiz-badge-total"]')?.textContent).toContain('1');
+    expect(container.querySelector('[data-testid="stat-done"]')?.textContent).toContain('总题库 1 题');
     expect(container.textContent).toContain('线性代数自测库');
     expect(container.textContent).not.toContain('人工智能导论');
   });

@@ -111,4 +111,18 @@ const price = "$100";
     expect(html2).toContain('Literal token QUIZHUBMATHTOKEN0END');
     expect(html2).toContain('class="katex"');
   });
+
+  it('highlights raw stem ranges across Markdown emphasis, KaTeX math, and CRLF newlines', () => {
+    const raw = '第一行\r\n提出**图灵测试**与 $E = mc^2$ 公式。';
+    const turingStart = raw.indexOf('图灵测');
+    const mathStart = raw.indexOf('$E');
+    const html = renderRichContentHtml(raw, false, [
+      { start: turingStart, end: turingStart + 3 },
+      { start: mathStart + 1, end: mathStart + 2 },
+    ]);
+
+    expect(html).toContain('<strong><mark>图灵测</mark>试</strong>');
+    expect(html).toMatch(/<mark><span class="katex">/);
+    expect(html).not.toMatch(/QHMS|QHME|QHMT/);
+  });
 });
