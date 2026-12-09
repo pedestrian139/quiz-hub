@@ -1,0 +1,15 @@
+{"fn":"searchQuestions","args":[[{"id":"emoji","stem":"🙂𠀀，梯度—下降！ ＡＩ","chapter":1}],"𠀀 梯度下降"]}
+{"fn":"searchQuestions","args":[[{"id":"lone","stem":{"$utf16":[55357,20013,25991,27979,35797]}}],"中文"]}
+{"fn":"searchQuestions","args":[[{"id":"astral","stem":"𠀀𠀁 中文 — 测验"}],"𠀀𠀁 中文"]}
+{"fn":"searchQuestions","args":[[{"id":"subseq","stem":"前缀：符号主义与连接主义学派"}],"符号学派"]}
+{"fn":"searchQuestions","args":[[{"id":"middle","stem":"🙂，图灵试。"}],"图错试"]}
+{"fn":"searchQuestions","args":[[{"id":"middle-short","stem":"🙂，图试。"}],"图错试"]}
+{"fn":"searchQuestions","args":[[{"id":"typo","stem":"🙂，深度神经网络训练。"}],"神经网路"]}
+{"fn":"searchQuestions","args":[[{"id":"repeat","stem":"中文・中文・中文・中文・中文・中文・中文・中文・中文"}],"中文"]}
+{"fn":"searchQuestions","args":[[{"id":"typo-en","stem":"🙂，Neural Networks are popular."}],"nuerla"]}
+{"fn":"searchQuestions","args":[[{"id":"fields","stem":"神经网路","chapter":4,"options":["神经网络"],"tags":["模型"],"keyPoints":["复习重点"]}],"神经网络 复习重点",{"chapters":{"$map":[[4,{"short":"神经网络","title":"深度学习"}]]},"fieldWeights":{"options":6,"stem":1},"minScore":0,"limit":2}]}
+{"fn":"searchQuestions","args":[[{"id":"coverage","stem":"网络 学习","options":["学习"]}],"网络 学习 缺失",{"limit":1}]}
+{"fn":"searchQuestions","args":[[{"id":"empty-match","stem":"中文","options":["中文"]}],"中文",{"fieldWeights":{"stem":0,"options":-2},"minScore":-1}]}
+{"fn":"normalizeSearchText","args":[{"$utf16":[55357,65313,20013,55360,56320]}]}
+{"fn":"tokenizeQuery","args":[{"$utf16":[55357,20013,25991,12288,65313,65321]}]}
+{"fn":"searchQuestions","args":[[{"id":"huge-chapter","chapter":1e+21,"stem":"🙂，中文题干"}],"中文 地理",{"chapters":{"1e+21":"地理"}}]}

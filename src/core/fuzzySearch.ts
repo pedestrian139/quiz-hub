@@ -727,7 +727,7 @@ function resolveWeights(overrides?: Partial<Record<FuzzySearchField, number>>): 
  * Build a reusable normalized search index over a question array.
  * Ideal for interactive search-as-you-type UIs where `query` updates on every keystroke.
  */
-export function createQuestionSearchIndex<T extends SearchableQuestion = Question>(
+function createTsQuestionSearchIndex<T extends SearchableQuestion = Question>(
   questions: readonly T[],
   options?: Pick<FuzzySearchOptions, 'chapters'>,
 ): QuestionSearchIndex<T> {
@@ -888,6 +888,85 @@ export function createQuestionSearchIndex<T extends SearchableQuestion = Questio
   };
 }
 
+type ResidentModule = typeof import('../../rust/fuzzysearch-rs/web/fuzzysearch_rs.js');
+type ResidentHit = Omit<FuzzySearchMatch<SearchableQuestion>, 'question'> & { index: number };
+
+let residentConstructor: ResidentModule['ResidentQuestionIndex'] | undefined;
+let residentLoadStarted = false;
+
+// Start at the smallest benchmarked bank size and fetch the asset on demand.
+function preloadResidentSearch() {
+  if (residentLoadStarted) return;
+  residentLoadStarted = true;
+  void import('../../rust/fuzzysearch-rs/web/fuzzysearch_rs.js').then(async (module) => {
+    await module.default();
+    residentConstructor = module.ResidentQuestionIndex;
+  }).catch(() => {
+    // The synchronous TypeScript path is available even if WASM cannot load.
+  });
+}
+
+/** Build a reusable index. Large production indexes use WASM once it is available. */
+export function createQuestionSearchIndex<T extends SearchableQuestion = Question>(
+  questions: readonly T[],
+  options?: Pick<FuzzySearchOptions, 'chapters'>,
+): QuestionSearchIndex<T> {
+  if (
+    questions.length < 500 ||
+    !import.meta.env?.PROD ||
+    typeof window === 'undefined' ||
+    typeof WebAssembly === 'undefined' ||
+    typeof FinalizationRegistry === 'undefined'
+  ) {
+    return createTsQuestionSearchIndex(questions, options);
+  }
+
+  preloadResidentSearch();
+  const snapshot = questions.slice();
+  let fallback: QuestionSearchIndex<T> | undefined;
+  let resident: InstanceType<ResidentModule['ResidentQuestionIndex']> | undefined;
+  let residentFailed = false;
+
+  return {
+    size: snapshot.length,
+    search(query, searchOptions) {
+      if (typeof query !== 'string' || !query.trim()) return [];
+
+      // JSON turns non-finite values into null; those options retain JS semantics via the fallback.
+      const values = [
+        searchOptions?.minScore,
+        searchOptions?.limit,
+        ...Object.values(searchOptions?.fieldWeights ?? {}),
+      ];
+      if (residentConstructor && !residentFailed && values.every((v) => v == null || Number.isFinite(v))) {
+        try {
+          if (!resident) {
+            const searchable = snapshot.map(({ stem, options, chapter, chapterName, tags, explain, explanation, aiAnalysis, keyPoints }) => (
+              { stem, options, chapter, chapterName, tags, explain, explanation, aiAnalysis, keyPoints }
+            ));
+            const chapters = options?.chapters;
+            const chapterData = chapters instanceof Map ? { $map: [...chapters] } : chapters ?? null;
+            resident = new residentConstructor(JSON.stringify(searchable), JSON.stringify(chapterData));
+            fallback = undefined;
+          }
+
+          const queryUnits = new Uint16Array(query.length);
+          for (let i = 0; i < query.length; i++) queryUnits[i] = query.charCodeAt(i);
+          const hits = JSON.parse(resident.search(queryUnits, JSON.stringify(searchOptions ?? {}))) as ResidentHit[];
+          return hits.map(({ index, ...hit }) => ({ question: snapshot[index]!, ...hit }));
+        } catch {
+          residentFailed = true;
+          resident?.free();
+          resident = undefined;
+        }
+      }
+      fallback ??= createTsQuestionSearchIndex(snapshot, options);
+      return fallback.search(query, searchOptions);
+    },
+  };
+}
+
+
 /**
  * Search a collection of questions using the four-layer hybrid fuzzy retrieval engine.
  * Automatically caches a normalized index per array reference when `options.chapters` is omitted.
@@ -904,7 +983,7 @@ export function searchQuestions<T extends SearchableQuestion = Question>(
   if (!options?.chapters) {
     let cached = defaultIndexCache.get(questions) as QuestionSearchIndex<T> | undefined;
     if (!cached || cached.size !== questions.length) {
-      cached = createQuestionSearchIndex(questions);
+      cached = createTsQuestionSearchIndex(questions);
       defaultIndexCache.set(
         questions,
         cached as unknown as QuestionSearchIndex<SearchableQuestion>,
@@ -913,7 +992,7 @@ export function searchQuestions<T extends SearchableQuestion = Question>(
     return cached.search(query, options);
   }
 
-  return createQuestionSearchIndex(questions, { chapters: options.chapters }).search(
+  return createTsQuestionSearchIndex(questions, { chapters: options.chapters }).search(
     query,
     options,
   );
