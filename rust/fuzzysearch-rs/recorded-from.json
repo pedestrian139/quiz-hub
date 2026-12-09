@@ -1,0 +1,27 @@
+{
+  "unit": "src/core/fuzzySearch.ts",
+  "files": 2,
+  "fingerprint": "0e3130e681b57009",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 1972,
+  "cases_hash": "5fad3f83f1f144e2",
+  "coverage": {
+    "lines": 872,
+    "reached": 799,
+    "files": [
+      {
+        "file": "src/core/fuzzySearch.ts",
+        "lines": 872,
+        "reached": 799,
+        "missed": "269-270, 440-441, 744-745, 843-844, 873-874, 898-907, 911-922, 924-928, 930-933, 935-951, 953-967"
+      }
+    ]
+  },
+  "generated": 1972,
+  "dropped": 0,
+  "inapplicable": 0
+}

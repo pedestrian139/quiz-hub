@@ -1,0 +1,110 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/core/fuzzySearch.ts",
+  "language": "ts",
+  "kind": "wasm",
+  "crate_name": "fuzzysearch-rs",
+  "exports": [
+    {
+      "name": "normalizeSearchText",
+      "file": "src/core/fuzzySearch.ts",
+      "line": 162,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "NormalizedText",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "tokenizeQuery",
+      "file": "src/core/fuzzySearch.ts",
+      "line": 227,
+      "params": [
+        {
+          "name": "rawQuery",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "mergeHighlightRanges",
+      "file": "src/core/fuzzySearch.ts",
+      "line": 289,
+      "params": [
+        {
+          "name": "ranges",
+          "ts_type": "readonly HighlightRange[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "maxLen",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "HighlightRange[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "searchQuestions",
+      "file": "src/core/fuzzySearch.ts",
+      "line": 895,
+      "params": [
+        {
+          "name": "questions",
+          "ts_type": "readonly ((Pick<\r\n  Question,\r\n  'id' | 'stem' | 'options' | 'chapter' | 'tags' | 'explain' | 'explanation' | 'aiAnalysis' | 'keyPoints'\r\n> & {\r\n  chapterName?: string;\r\n}))[]",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "query",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "options",
+          "ts_type": "FuzzySearchOptions",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "FuzzySearchMatch<((Pick<\r\n  Question,\r\n  'id' | 'stem' | 'options' | 'chapter' | 'tags' | 'explain' | 'explanation' | 'aiAnalysis' | 'keyPoints'\r\n> & {\r\n  chapterName?: string;\r\n}))>[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "createQuestionSearchIndex",
+      "file": "src/core/fuzzySearch.ts",
+      "line": 730,
+      "reason": "stateful-index-wrapper"
+    }
+  ],
+  "end_state": "bindings"
+}
